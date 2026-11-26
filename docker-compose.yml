@@ -1,0 +1,59 @@
+x-app: &app
+  build: .
+  env_file:
+    - path: .env
+      required: false
+  volumes:
+    - media:/app/media
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sebar
+      POSTGRES_PASSWORD: sebar
+      POSTGRES_DB: sebar
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sebar -d sebar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    <<: *app
+    command: uvicorn app:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+
+  # Pipeline steps (whisper, ffmpeg) are slow, so they get their own queue and never block
+  # the light periodic tasks (approvals, publishing, alerts).
+  worker-heavy:
+    <<: *app
+    command: celery -A sebar.celery_app worker -Q heavy -n heavy@%h --loglevel=info --concurrency=1
+
+  worker-light:
+    <<: *app
+    command: celery -A sebar.celery_app worker -Q light -n light@%h --loglevel=info --concurrency=2
+
+  beat:
+    <<: *app
+    command: celery -A sebar.celery_app beat --loglevel=info
+
+volumes:
+  pgdata:
+  media:

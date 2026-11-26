@@ -1,0 +1,8 @@
+font: assets/fonts/Roboto-Bold.ttf
+logo: assets/templates/logo.png
+subtitle: {max_lines: 2, font_size: 64, safe_bottom_px: 380}
+loudness_lufs: -14
+lut: {name: dbusana-natural, max_intensity: 0.3}
+hook_window_s: 3.0
+cta_window_s: 3.0
+cta_text: {youtube: "Subscribe untuk koleksi terbaru", instagram: "Cek link di bio", shopee: "Klik keranjang kuning", tiktok: "Cek keranjang kuning"}

@@ -1,0 +1,28 @@
+youtube:
+  width: 1080
+  height: 1920
+  min_duration_s: 3
+  max_duration_s: 180
+  hashtags: {min: 3, max: 8}
+  publish_time: "19:00"   # placeholder, open question in PRD
+instagram:
+  width: 1080
+  height: 1920
+  min_duration_s: 15
+  max_duration_s: 60
+  hashtags: {min: 3, max: 5}
+  publish_time: "12:00"   # placeholder
+shopee:
+  width: 1080
+  height: 1920
+  min_duration_s: 3
+  max_duration_s: 60
+  hashtags: {min: 0, max: 5}
+  publish_time: "20:00"   # placeholder
+tiktok:
+  width: 1080
+  height: 1920
+  min_duration_s: 3
+  max_duration_s: 60
+  hashtags: {min: 3, max: 5}
+  publish_time: "20:00"   # unused: TikTok is exported as a manual pack
