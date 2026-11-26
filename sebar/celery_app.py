@@ -24,8 +24,9 @@ celery_app.conf.update(
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
-    task_time_limit=60 * 30,
-    task_soft_time_limit=60 * 25,
+    task_time_limit=engine.DEFAULT_TIME_LIMIT_S,
+    task_soft_time_limit=engine.DEFAULT_TIME_LIMIT_S - engine.SOFT_LIMIT_MARGIN_S,
+    broker_transport_options={"visibility_timeout": engine.MAX_TIME_LIMIT_S + 60 * 60},
     worker_max_tasks_per_child=20,
     beat_schedule={
         "sweep-stuck": {"task": "sebar.sweep_stuck", "schedule": 600.0},
@@ -79,7 +80,7 @@ def weekly_report() -> int:
     return send_weekly_report()
 
 
-@celery_app.task(name="sebar.scan_drive")
+@celery_app.task(name="sebar.scan_drive", time_limit=2 * 60 * 60, soft_time_limit=2 * 60 * 60 - 300)
 def scan_drive() -> int:
     from sebar.ingest.scan import scan_folder
 

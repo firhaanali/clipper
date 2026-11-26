@@ -138,3 +138,31 @@ def test_pipeline_steps_use_the_heavy_queue_and_periodic_tasks_the_light_one():
 
     assert celery_app.conf.task_routes["sebar.run_step"] == {"queue": "heavy"}
     assert celery_app.conf.task_default_queue == "light"
+
+
+def test_sweep_waits_for_each_step_time_limit(env):
+    engine.register_step("analyze", requires=S.discovered, produces=S.analyzed, time_limit_s=3 * 3600)(lambda v: None)
+    engine.register_step("render", requires=S.planned, produces=S.rendered)(lambda v: None)
+    long_running = _video()
+    with db.session.get_session() as s:
+        s.get(Video, long_running).updated_at = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)
+        s.add(Video(drive_file_id="f2", checksum="c2", source_type=SourceType.final, file_name="b.mp4",
+                    status=S.planned, updated_at=dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)))
+    assert engine.sweep_stuck() == 1
+    assert [st for _, st in env] == [S.planned]
+
+
+def test_time_limit_must_fit_the_broker_visibility_window():
+    with pytest.raises(ValueError):
+        engine.register_step("x", requires=S.discovered, produces=S.analyzed, time_limit_s=engine.MAX_TIME_LIMIT_S + 1)
+
+
+def test_dispatch_passes_step_time_limit(monkeypatch):
+    from sebar import celery_app
+    from sebar.handlers import analyze  # noqa: F401
+
+    calls = []
+    monkeypatch.setattr(celery_app.run_step, "apply_async", lambda args, **kw: calls.append((args, kw)))
+    assert engine.dispatch_next(7, S.discovered) is True
+    assert calls == [((7, "analyze"), {"time_limit": 3 * 3600, "soft_time_limit": 3 * 3600 - 300})]
+    assert celery_app.celery_app.conf.broker_transport_options["visibility_timeout"] > engine.MAX_TIME_LIMIT_S

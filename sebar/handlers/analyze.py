@@ -11,7 +11,10 @@ from sebar.specs import load_campaigns
 
 
 @register_step(
-    "analyze", requires=VideoStatus.discovered, produces=VideoStatus.analyzed
+    "analyze",
+    requires=VideoStatus.discovered,
+    produces=VideoStatus.analyzed,
+    time_limit_s=3 * 60 * 60,
 )
 def analyze(video_id: int) -> VideoStatus | None:
     with get_session() as session:
