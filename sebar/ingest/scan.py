@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
+import functools
 import re
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -10,8 +11,8 @@ from config.settings import settings
 from db.models import SourceType, Video, VideoStatus
 from db.session import get_session
 from sebar.engine import dispatch_next
-from sebar.ingest import drive
-from sebar.specs import load_campaigns
+from sebar.ingest import drive, youtube
+from sebar.specs import CampaignSpec, load_campaigns
 
 log = get_logger(__name__)
 
@@ -29,12 +30,90 @@ def scan_folder(folder_id: str | None = None, campaign: str | None = None) -> in
     if folder_id:
         return _scan(folder_id, campaign=campaign)
     count = 0
+    errors: list[str] = []
     for code, spec in load_campaigns().items():
+        if not spec.drive_folder_id and not spec.youtube_channels:
+            log.warning("campaign %s has no drive_folder_id or youtube_channels", code)
+        sources = [
+            (ch, functools.partial(_scan_channel, ch, code, spec))
+            for ch in spec.youtube_channels
+        ]
         if spec.drive_folder_id:
-            count += _scan(spec.drive_folder_id, campaign=code)
-        else:
-            log.warning("campaign %s has no drive_folder_id", code)
+            sources.append(
+                (
+                    spec.drive_folder_id,
+                    functools.partial(_scan, spec.drive_folder_id, campaign=code),
+                )
+            )
+        for label, run in sources:
+            try:
+                count += run()
+            except Exception as exc:
+                log.error("scan of %s for campaign %s failed: %s", label, code, exc)
+                errors.append(f"{code} {label}: {exc}")
+    if errors:
+        raise RuntimeError(
+            f"ingest encountered {len(errors)} failure(s): {'; '.join(errors)}"
+        )
     return count
+
+
+def _scan_channel(channel: str, campaign: str, spec: CampaignSpec) -> int:
+    min_source_s = spec.max_duration_s * 3
+    candidates = [
+        v
+        for v in youtube.latest_videos(channel, spec.channel_recent)
+        if v.duration_s is None or v.duration_s >= min_source_s
+    ]
+    if not candidates:
+        return 0
+
+    with get_session() as session:
+        keys = [youtube.SOURCE_PREFIX + v.id for v in candidates]
+        known = set(
+            session.scalars(
+                select(Video.drive_file_id).where(Video.drive_file_id.in_(keys))
+            )
+        )
+
+    incoming_dir = Path(settings.media_dir) / "incoming"
+    incoming_dir.mkdir(parents=True, exist_ok=True)
+    new_count = 0
+    for v in candidates:
+        key = youtube.SOURCE_PREFIX + v.id
+        if key in known:
+            continue
+        with get_session() as session:
+            video = Video(
+                drive_file_id=key,
+                checksum=key,
+                source_type=SourceType.final,
+                campaign=campaign,
+                file_name=youtube.file_name(v.title),
+                status=VideoStatus.discovered,
+            )
+            session.add(video)
+            session.flush()
+            video_id = video.id
+            dest = incoming_dir / f"{video_id}.mp4"
+            try:
+                youtube.download(v.id, dest)
+                session.commit()
+            except Exception:
+                session.rollback()
+                for leftover in incoming_dir.glob(f"{video_id}.*"):
+                    leftover.unlink(missing_ok=True)
+                raise
+        log.info(
+            "ingested YouTube video %s (%s) for campaign %s as video %s",
+            v.id,
+            v.title,
+            campaign,
+            video_id,
+        )
+        new_count += 1
+        dispatch_next(video_id, VideoStatus.discovered)
+    return new_count
 
 
 def _scan(target_folder: str, *, campaign: str | None) -> int:

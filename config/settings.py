@@ -59,6 +59,9 @@ class Settings(BaseSettings):
 
     whisper_model: str = "small"
     whisper_compute_type: str = "int8"
+    transcribe_provider: str = "local"
+    groq_api_key: str = ""
+    groq_whisper_model: str = "whisper-large-v3-turbo"
 
     @property
     def assets_dir(self) -> Path:

@@ -1,10 +1,14 @@
 # One entry per clipping campaign. The key is the campaign code stored on every clip.
 # drive_folder_id: the Drive folder where you drop this campaign's long source videos.
+# youtube_channels: creator channels (@handle, UC... id or URL); new long videos are downloaded automatically.
+# channel_recent: how many of each channel's latest videos are considered on every scan.
 # required_text: tags, mentions or links the campaign requires; appended to every caption by code.
 # rules: the campaign's content rules in plain words; given to the LLM and shown in Telegram.
 DEMO:
   name: Demo Campaign
   drive_folder_id: ""
+  youtube_channels: []
+  channel_recent: 2
   language: id          # id or en: Whisper language and caption language
   cpm_usd: 1.0          # payout per 1,000 verified views, for reports
   min_duration_s: 20

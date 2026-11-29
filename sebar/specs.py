@@ -133,6 +133,8 @@ def load_brand(path: Path | str | None = None) -> BrandSpec:
 class CampaignSpec(BaseSpec):
     name: str
     drive_folder_id: str = ""
+    youtube_channels: list[str] = []
+    channel_recent: int = 2
     language: str = "id"
     cpm_usd: float = 0.0
     min_duration_s: float = 20
@@ -148,6 +150,8 @@ class CampaignSpec(BaseSpec):
             raise ValueError("campaign needs 0 < min_duration_s < max_duration_s")
         if not 1 <= self.max_clips <= 15:
             raise ValueError("max_clips must be in 1..15")
+        if not 1 <= self.channel_recent <= 10:
+            raise ValueError("channel_recent must be in 1..10")
         return self
 
 

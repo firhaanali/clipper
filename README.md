@@ -2,8 +2,8 @@
 
 Cuts long campaign videos into vertical, subtitled clips for CPM clipping campaigns.
 
-1. Drop a long video into the campaign's Google Drive folder.
-2. Whisper transcribes it with word timestamps.
+1. New long videos from the creator's YouTube channel are downloaded automatically, or you drop one into the campaign's Google Drive folder.
+2. Whisper transcribes it with word timestamps, locally or through Groq.
 3. One LLM call picks the best moments on sentence boundaries, with a score and a reason.
 4. Each clip is rendered 9:16, cropped on the speaker's face, with short subtitles and a hook.
 5. Automatic QC, then one Telegram message per clip with approve and reject buttons.
@@ -14,7 +14,7 @@ Specification: [docs/PRD-CLIPPER.md](docs/PRD-CLIPPER.md).
 
 ## Requirements
 
-Python 3.11, FFmpeg, PostgreSQL, Redis, a Google Drive service account, a Telegram bot, and an Anthropic or OpenRouter API key.
+Python 3.11, FFmpeg, PostgreSQL, Redis, a Telegram bot, and an Anthropic or OpenRouter API key. Deno for YouTube channel sources, a Google Drive service account for Drive sources, and optionally a Groq API key for fast transcription.
 
 ## Setup
 
@@ -31,7 +31,9 @@ Add a campaign to `config/campaigns.yaml`:
 ```yaml
 MYCAMPAIGN:
   name: My Campaign
-  drive_folder_id: "<Drive folder shared with the service account>"
+  youtube_channels: ["@creatorhandle"]
+  channel_recent: 2
+  drive_folder_id: ""
   language: id
   cpm_usd: 1.0
   min_duration_s: 20
@@ -41,6 +43,10 @@ MYCAMPAIGN:
   required_text: "#campaigntag @creator"
   rules: "Credit the creator. No added music."
 ```
+
+`youtube_channels` is checked every 15 minutes; only the latest `channel_recent` videos per channel are considered and anything shorter than three times `max_duration_s` is skipped. `drive_folder_id` is optional.
+
+For fast transcription set `TRANSCRIBE_PROVIDER=groq` and `GROQ_API_KEY` in `.env`; the default `local` runs faster-whisper on the CPU.
 
 Check everything:
 

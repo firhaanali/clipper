@@ -22,4 +22,5 @@ Pillow==9.5.0          # moviepy 1.0.3 needs Image.ANTIALIAS (removed in Pillow 
 tenacity==9.0.0
 pyyaml==6.0.2
 faster-whisper==1.1.1
+yt-dlp[default]==2026.10.21
 opencv-python-headless==4.10.0.84

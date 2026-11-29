@@ -32,9 +32,9 @@ def _campaigns() -> str:
         raise RuntimeError("config/campaigns.yaml is empty")
     if "DEMO" in campaigns:
         raise RuntimeError("replace the DEMO entry in config/campaigns.yaml with a real campaign")
-    missing = [code for code, c in campaigns.items() if not c.drive_folder_id]
+    missing = [code for code, c in campaigns.items() if not c.drive_folder_id and not c.youtube_channels]
     if missing:
-        raise RuntimeError(f"no drive_folder_id for {', '.join(missing)}")
+        raise RuntimeError(f"no drive_folder_id or youtube_channels for {', '.join(missing)}")
     return ", ".join(campaigns)
 
 
@@ -45,6 +45,20 @@ def _drive() -> str:
     if not counts:
         raise RuntimeError("no campaign folder to list")
     return ", ".join(f"{code}: {n} file(s)" for code, n in counts.items())
+
+
+def _channels() -> str:
+    from sebar.ingest.youtube import latest_videos
+
+    _binary("deno")
+    found = []
+    for code, c in load_campaigns().items():
+        for channel in c.youtube_channels:
+            videos = latest_videos(channel, 1)
+            if not videos:
+                raise RuntimeError(f"{code}: no videos found on {channel}")
+            found.append(f"{channel}: {videos[0].title[:40]}")
+    return "; ".join(found)
 
 
 def _opencv() -> str:
@@ -103,8 +117,13 @@ CHECKS = [
     ("telegram token", lambda: _require(settings.telegram_bot_token, "TELEGRAM_BOT_TOKEN")),
     ("telegram approvers", _approvers),
     ("campaigns", _campaigns),
-    ("drive", _drive),
 ]
+if any(c.drive_folder_id for c in load_campaigns().values()):
+    CHECKS.append(("drive", _drive))
+if any(c.youtube_channels for c in load_campaigns().values()):
+    CHECKS.append(("youtube channels", _channels))
+if settings.transcribe_provider == "groq":
+    CHECKS.append(("groq key", lambda: _require(settings.groq_api_key, "GROQ_API_KEY")))
 if settings.youtube_api_upload:
     CHECKS.append(("youtube account", _youtube))
 

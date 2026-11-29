@@ -7,7 +7,7 @@ from config.settings import settings
 from db.models import JobEvent, SourceType, Video, VideoStatus
 from db.session import get_session
 from db.states import log_event
-from sebar.ingest import drive
+from sebar.ingest import drive, youtube
 
 log = get_logger(__name__)
 
@@ -21,6 +21,7 @@ def archive_finished() -> int:
             select(Video)
             .where(
                 Video.source_type == SourceType.final,
+                Video.drive_file_id.not_like(f"{youtube.SOURCE_PREFIX}%"),
                 Video.status.in_(
                     (VideoStatus.completed, VideoStatus.segmented, VideoStatus.failed, VideoStatus.closed)
                 ),
