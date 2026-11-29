@@ -8,8 +8,8 @@ youtube:
 instagram:
   width: 1080
   height: 1920
-  min_duration_s: 15
-  max_duration_s: 60
+  min_duration_s: 3
+  max_duration_s: 90
   hashtags: {min: 3, max: 5}
   publish_time: "12:00"   # placeholder
 shopee:

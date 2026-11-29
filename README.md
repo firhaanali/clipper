@@ -7,8 +7,8 @@ Cuts long campaign videos into vertical, subtitled clips for CPM clipping campai
 3. One LLM call picks the best moments on sentence boundaries, with a score and a reason.
 4. Each clip is rendered 9:16, cropped on the speaker's face, with short subtitles and a hook.
 5. Automatic QC, then approval: automatic by score (default) or one Telegram message per clip.
-6. Approved clips are uploaded to YouTube Shorts on a schedule of up to three a day, and become TikTok upload packs in a Google Drive folder, with the campaign's required tags added.
-7. YouTube views are synced daily into a report file in the same Drive folder, with estimated earnings per campaign.
+6. Approved clips are uploaded to YouTube Shorts and Instagram Reels on a schedule of up to three a day per platform, and become TikTok upload packs in a Google Drive folder, with the campaign's required tags added.
+7. YouTube and Instagram views are synced daily into a report file in the same Drive folder, with estimated earnings per campaign.
 
 Specification: [docs/PRD-CLIPPER.md](docs/PRD-CLIPPER.md).
 
@@ -64,9 +64,19 @@ python -m scripts.youtube_oauth   # paste the printed YOUTUBE_REFRESH_TOKEN into
 
 Publish the OAuth consent screen ("In production") so the refresh token does not expire after seven days. YouTube keeps API uploads from unaudited Google Cloud projects private, so leave `YOUTUBE_API_UPLOAD=false` until the project passes the YouTube API audit; Shorts then go to the Drive folder as packs too. Set `YOUTUBE_PRIVACY=public` when uploads are enabled.
 
+## Instagram Reels
+
+Needs an Instagram Creator or Business account linked to a Facebook Page and a Meta app with the Instagram content publishing and insights permissions; the app can stay in development mode for your own account. Put a never-expiring system-user token in `INSTAGRAM_ACCESS_TOKEN` and `TOKEN_ENCRYPTION_KEY` in `.env`, then:
+
+```bash
+python -m scripts.instagram_connect   # stores the account and encrypted token
+```
+
+Set `INSTAGRAM_API_UPLOAD=true`. Clips created after that get an Instagram version (at most five hashtags) and are published at the `instagram` times in `config/peak_times.yaml`.
+
 ## Approval
 
-`APPROVAL_MODE=auto` approves clips whose score reaches the campaign's `auto_approve_score` and rejects the rest. With YouTube uploads on, at most `AUTO_QUEUE_DAYS` days of upload slots (`config/peak_times.yaml`) are queued, best clips first; clips waiting longer than `CLIP_EXPIRE_DAYS` are dropped. `APPROVAL_MODE=telegram` sends each clip to the approvers instead.
+`APPROVAL_MODE=auto` approves clips whose score reaches the campaign's `auto_approve_score` and rejects the rest. With YouTube or Instagram uploads on, at most `AUTO_QUEUE_DAYS` days of upload slots (`config/peak_times.yaml`) are queued, best clips first; clips waiting longer than `CLIP_EXPIRE_DAYS` are dropped. `APPROVAL_MODE=telegram` sends each clip to the approvers instead.
 
 ## Run
 

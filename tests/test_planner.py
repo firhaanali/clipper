@@ -55,7 +55,7 @@ def test_valid_plan_passes():
     "change",
     [
         lambda r: r["platforms"]["youtube"].update(trim=[0.0, 90.0]),
-        lambda r: r["platforms"]["instagram"].update(trim=[0.0, 10.0]),
+        lambda r: r["platforms"]["instagram"].update(trim=[0.0, 2.0]),
         lambda r: r["platforms"]["instagram"].update(hashtags=["#a"] * 8),
         lambda r: r["platforms"]["youtube"].update(hashtags=["#a"]),
         lambda r: r["platforms"]["youtube"].update(title="Gamis Rp189.000 aja"),
@@ -78,7 +78,7 @@ def test_invalid_plans_rejected(change):
 
 
 def test_instagram_over_max_duration_rejected():
-    raw = mutated(lambda r: r["platforms"]["instagram"].update(trim=[0.0, 61.0]))
+    raw = mutated(lambda r: r["platforms"]["instagram"].update(trim=[0.0, 91.0]))
     with pytest.raises(InvalidPlan, match="instagram length"):
         check(raw, duration=120.0)
 

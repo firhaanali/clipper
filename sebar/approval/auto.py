@@ -6,10 +6,10 @@ from sqlalchemy import func, select
 
 from config.logging_config import get_logger
 from config.settings import settings
-from db.models import EditPlan, Video, VideoStatus
+from db.models import EditPlan, Platform, Video, VideoStatus
 from db.session import get_session
 from sebar.approval.decide import decide
-from sebar.publish.schedule import aware, load_peak_times
+from sebar.publish.schedule import api_upload_enabled, aware, load_peak_times
 from sebar.specs import load_campaigns
 
 log = get_logger(__name__)
@@ -18,9 +18,15 @@ DECIDED_BY = "auto"
 
 
 def queue_limit() -> int | None:
-    if not settings.youtube_api_upload:
+    peaks = load_peak_times()
+    slots = [
+        getattr(peaks, p.value).slots_per_day()
+        for p in (Platform.youtube, Platform.instagram)
+        if api_upload_enabled(p)
+    ]
+    if not slots:
         return None
-    return load_peak_times().youtube.slots_per_day() * settings.auto_queue_days
+    return min(slots) * settings.auto_queue_days
 
 
 def auto_approve(now: dt.datetime | None = None) -> int:

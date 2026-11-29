@@ -86,6 +86,14 @@ def next_slot(
     raise RuntimeError(f"no free {platform.value} slot in the next {LOOKAHEAD_DAYS} days")
 
 
+def api_upload_enabled(platform: Platform) -> bool:
+    if platform == Platform.youtube:
+        return settings.youtube_api_upload
+    if platform == Platform.instagram:
+        return settings.instagram_api_upload
+    return True
+
+
 def schedule_approved(now: dt.datetime | None = None) -> int:
     from sebar.publish.runner import PUBLISHERS
 
@@ -112,7 +120,7 @@ def schedule_approved(now: dt.datetime | None = None) -> int:
                     )
                 ).all()
                 for render in renders:
-                    if render.platform == Platform.youtube and not settings.youtube_api_upload:
+                    if not api_upload_enabled(render.platform):
                         continue
                     if render.platform not in PUBLISHERS:
                         log.info("video %s: no publisher for %s yet", video_id, render.platform.value)

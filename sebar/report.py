@@ -101,20 +101,24 @@ def _upsert_views(session, video_id: int, platform: Platform, views: int) -> Non
         row.updated_at = dt.datetime.now(dt.timezone.utc)
 
 
-def sync_youtube_views() -> int:
-    if settings.dry_run or not settings.youtube_refresh_token:
-        return 0
+def _published(platform: Platform) -> dict[str, int]:
     with get_session() as session:
-        posts = dict(
+        return dict(
             session.execute(
                 select(Post.external_id, Post.video_id).where(
-                    Post.platform == Platform.youtube,
+                    Post.platform == platform,
                     Post.status == PostStatus.published,
                     Post.external_id.is_not(None),
                     Post.external_id != "DRYRUN",
                 )
             ).all()
         )
+
+
+def sync_youtube_views() -> int:
+    if settings.dry_run or not settings.youtube_refresh_token:
+        return 0
+    posts = _published(Platform.youtube)
     if not posts:
         return 0
     from googleapiclient.discovery import build
@@ -135,10 +139,55 @@ def sync_youtube_views() -> int:
     return updated
 
 
+def _insight_views(data: dict) -> int:
+    for metric in data.get("data") or []:
+        if metric.get("name") != "views":
+            continue
+        if "total_value" in metric:
+            return int(metric["total_value"].get("value", 0))
+        values = metric.get("values") or [{}]
+        return int(values[-1].get("value", 0))
+    return 0
+
+
+def sync_instagram_views() -> int:
+    if settings.dry_run or not settings.instagram_api_upload:
+        return 0
+    posts = _published(Platform.instagram)
+    if not posts:
+        return 0
+    import httpx
+
+    from sebar.security.tokens import load_account
+
+    _, token, _ = load_account(Platform.instagram)
+    base = f"https://graph.facebook.com/{settings.instagram_graph_version}"
+    updated = 0
+    with httpx.Client(timeout=30.0, headers={"Authorization": f"Bearer {token}"}) as client:
+        for media_id, video_id in sorted(posts.items()):
+            resp = client.get(f"{base}/{media_id}/insights", params={"metric": "views"})
+            if resp.status_code != 200:
+                log.warning("instagram insights for %s failed: HTTP %s", media_id, resp.status_code)
+                continue
+            with get_session() as session:
+                _upsert_views(session, video_id, Platform.instagram, _insight_views(resp.json()))
+            updated += 1
+    return updated
+
+
 def daily_sync() -> int:
-    updated = sync_youtube_views()
+    updated = 0
+    errors: list[str] = []
+    for sync in (sync_youtube_views, sync_instagram_views):
+        try:
+            updated += sync()
+        except Exception as exc:
+            log.error("%s failed: %s", sync.__name__, exc)
+            errors.append(f"{sync.__name__}: {type(exc).__name__}")
     if settings.pack_drive_folder and not settings.dry_run:
         from sebar.publish import gdrive
 
         gdrive.put_text(REPORT_FILE, build_report())
+    if errors:
+        raise RuntimeError(f"view sync failed: {'; '.join(errors)}")
     return updated

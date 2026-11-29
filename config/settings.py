@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     instagram_graph_version: str = "v26.0"
     instagram_app_id: str = ""
     instagram_access_token: str = ""
+    instagram_api_upload: bool = False
     instagram_app_secret: str = ""
 
     telegram_bot_token: str = ""

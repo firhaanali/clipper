@@ -171,7 +171,8 @@ def test_schedule_approved_creates_posts_only_for_passed_renders_with_a_publishe
     assert p.platform == Platform.youtube and aware(p.scheduled_at) == dt.datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
 
 
-def test_instagram_gets_its_own_slot(calls):
+def test_instagram_gets_its_own_slot(calls, monkeypatch):
+    monkeypatch.setattr(settings, "instagram_api_upload", True)
     seed(platforms=(Platform.instagram,), due=False)
     assert schedule_approved(MON_07_WIB) == 1
     p, _ = post()

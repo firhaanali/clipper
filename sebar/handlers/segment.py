@@ -5,23 +5,24 @@ import hashlib
 from sqlalchemy import select
 
 from config.logging_config import get_logger
-from db.models import EditPlan, Platform, SourceType, Transcript, Video, VideoStatus
+from config.settings import settings
+from db.models import EditPlan, SourceType, Transcript, Video, VideoStatus
 from db.session import get_session
 from sebar.engine import PermanentError, dispatch_next, register_step
 from sebar.planner.schema import (
-    AiDisclosure, Audio, EditPlan as Plan, HookOverlay, Look, Platforms, Subtitles, TikTokPlan,
-    YouTubePlan,
+    AiDisclosure, Audio, EditPlan as Plan, HookOverlay, InstagramPlan, Look, Platforms, Subtitles,
+    TikTokPlan, YouTubePlan,
 )
 from sebar.segment.select import Candidate, generate_candidates
 from sebar.segment.sentences import build_sentences, clip_srt, clip_words
 from sebar.specs import load_brand, load_campaigns
 
-CLIP_PLATFORMS = [Platform.youtube, Platform.tiktok]
+INSTAGRAM_MAX_HASHTAGS = 5
 
 log = get_logger(__name__)
 
 
-def build_clip_plan(c: Candidate, hook_window_s: float) -> Plan:
+def build_clip_plan(c: Candidate, hook_window_s: float, instagram: bool = False) -> Plan:
     trim = [c.start, c.end]
     overlays = []
     if c.hook:
@@ -30,6 +31,9 @@ def build_clip_plan(c: Candidate, hook_window_s: float) -> Plan:
         platforms=Platforms(
             youtube=YouTubePlan(trim=trim, title=c.title, description=c.caption, hashtags=c.hashtags),
             tiktok=TikTokPlan(trim=trim, caption=c.caption, hashtags=c.hashtags),
+            instagram=InstagramPlan(trim=trim, caption=c.caption, hashtags=c.hashtags[:INSTAGRAM_MAX_HASHTAGS])
+            if instagram
+            else None,
         ),
         subtitles=Subtitles(style="brand-default", highlight=c.highlight),
         overlays=overlays,
@@ -100,7 +104,7 @@ def segment(video_id: int) -> VideoStatus | None:
             ))
             session.add(EditPlan(
                 video_id=child.id, version=1,
-                plan_json=build_clip_plan(c, hook_window).model_dump(mode="json"),
+                plan_json=build_clip_plan(c, hook_window, settings.instagram_api_upload).model_dump(mode="json"),
                 llm_provider=responses[-1].provider, llm_model=responses[-1].model, cost_usd=cost,
             ))
             created.append(child.id)

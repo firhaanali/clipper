@@ -89,6 +89,23 @@ def _pack_folder() -> str:
     return f"'{settings.pack_drive_folder}' ({folder_id()})"
 
 
+def _instagram() -> str:
+    import httpx
+
+    from db.models import Platform
+    from sebar.security.tokens import load_account
+
+    account_id, token, _ = load_account(Platform.instagram)
+    resp = httpx.get(
+        f"https://graph.facebook.com/{settings.instagram_graph_version}/{account_id}",
+        params={"fields": "username"},
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=30.0,
+    )
+    resp.raise_for_status()
+    return f"@{resp.json()['username']}"
+
+
 def _fail(message: str) -> str:
     raise RuntimeError(message)
 
@@ -137,6 +154,8 @@ if settings.youtube_api_upload or settings.pack_drive_folder:
     CHECKS.append(("google account", _youtube))
 if settings.pack_drive_folder:
     CHECKS.append(("drive pack folder", _pack_folder))
+if settings.instagram_api_upload:
+    CHECKS.append(("instagram account", _instagram))
 
 
 def main() -> int:
