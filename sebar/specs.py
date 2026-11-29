@@ -141,6 +141,7 @@ class CampaignSpec(BaseSpec):
     max_duration_s: float = 60
     max_clips: int = 8
     min_score: float = 50
+    auto_approve_score: float = 70
     required_text: str = ""
     rules: str = ""
 

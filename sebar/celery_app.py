@@ -38,6 +38,7 @@ celery_app.conf.update(
         "archive-drive": {"task": "sebar.archive_drive", "schedule": 300.0},
         "send-alerts": {"task": "sebar.send_alerts", "schedule": 60.0},
         "export-shopee-packs": {"task": "sebar.export_shopee_packs", "schedule": 300.0},
+        "daily-sync": {"task": "sebar.daily_sync", "schedule": crontab(hour=8, minute=0)},
         "weekly-report": {"task": "sebar.weekly_report", "schedule": crontab(hour=9, minute=0, day_of_week=1)},
     },
 )
@@ -80,6 +81,13 @@ def weekly_report() -> int:
     return send_weekly_report()
 
 
+@celery_app.task(name="sebar.daily_sync")
+def daily_sync() -> int:
+    from sebar.report import daily_sync as run
+
+    return run()
+
+
 @celery_app.task(name="sebar.scan_drive", time_limit=2 * 60 * 60, soft_time_limit=2 * 60 * 60 - 300)
 def scan_drive() -> int:
     from sebar.ingest.scan import scan_folder
@@ -89,6 +97,12 @@ def scan_drive() -> int:
 
 @celery_app.task(name="sebar.send_approvals")
 def send_approvals() -> int:
+    if settings.approval_mode == "auto":
+        from sebar.approval.auto import auto_approve
+
+        return auto_approve()
+    if settings.approval_mode != "telegram":
+        raise ValueError(f"unknown APPROVAL_MODE {settings.approval_mode!r}")
     from sebar.approval.notify import send_pending_approvals
 
     return send_pending_approvals()

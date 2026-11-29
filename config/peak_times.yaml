@@ -2,6 +2,6 @@
 # Starting values from general Indonesian guidance (evenings, Friday and weekend nights), staggered so the
 # platforms do not post at the same minute. Replace with YouTube Analytics / Instagram Insights after 2-4 weeks.
 lead_minutes: 60
-youtube:   {weekday: "19:00", weekend: "20:00"}
+youtube:   {weekday: ["12:00", "17:00", "20:00"], weekend: ["10:00", "15:00", "20:00"]}
 instagram: {weekday: "20:00", weekend: "19:00"}
 shopee:    {weekday: "20:00", weekend: "10:00"}

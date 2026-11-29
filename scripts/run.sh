@@ -9,7 +9,9 @@ CELERY=.venv/bin/celery
 procs() {
   echo "worker|$CELERY -A sebar.celery_app worker -Q heavy,light,celery --loglevel=info --concurrency=2"
   echo "beat|$CELERY -A sebar.celery_app beat --loglevel=info --schedule .run/celerybeat-schedule"
-  echo "poll|$PY -m scripts.telegram_poll"
+  if grep -q '^TELEGRAM_BOT_TOKEN=.' .env 2>/dev/null; then
+    echo "poll|$PY -m scripts.telegram_poll"
+  fi
 }
 
 alive() { [ -f ".run/$1.pid" ] && kill -0 "$(cat ".run/$1.pid")" 2>/dev/null; }

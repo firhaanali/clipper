@@ -15,5 +15,6 @@ DEMO:
   max_duration_s: 60
   max_clips: 8
   min_score: 50         # clips the LLM scores lower are not rendered
+  auto_approve_score: 70  # APPROVAL_MODE=auto: clips at or above this are approved
   required_text: "#democampaign @democreator"
   rules: "Wajib kredit kreator di caption. Tanpa musik tambahan. Tanpa konten sensitif."

@@ -26,8 +26,7 @@ from config.settings import settings
 from db.models import Base, Video
 from db.session import get_session
 from sebar.analysis.transcribe import TranscriptResult
-from sebar.approval.decide import decide
-from sebar.approval.notify import send_pending_approvals
+from sebar.approval.auto import auto_approve
 from sebar.engine import _BY_STATUS, execute_step
 from sebar.ingest.archive import archive_finished
 from sebar.ingest.drive import DriveFile
@@ -153,13 +152,17 @@ def run_dryrun_pipeline(
         with ExitStack() as stack:
             p = lambda target, value: stack.enter_context(patch(target, value))
             p("config.settings.settings.media_dir", str(tmp / "media"))
-            p("config.settings.settings.telegram_approver_chat_ids", "12345")
+            p("config.settings.settings.approval_mode", "auto")
+            p("config.settings.settings.youtube_api_upload", False)
+            p("config.settings.settings.pack_drive_folder", "")
+            p("config.settings.settings.dry_run", True)
             p("config.settings.settings.drive_done_folder_id", "folder_done")
             for mod in (
                 "sebar.ingest.scan",
                 "sebar.handlers.analyze",
                 "sebar.handlers.segment",
                 "sebar.publish.shopee_pack",
+                "sebar.approval.auto",
             ):
                 p(f"{mod}.load_campaigns", lambda: {"DEMO": CAMPAIGN})
             p(
@@ -184,9 +187,8 @@ def run_dryrun_pipeline(
                 ),
             )
             p("sebar.segment.select.get_provider", lambda: FakeLLM())
-            for mod in ("sebar.approval.notify", "sebar.publish.shopee_pack"):
-                p(f"{mod}.send_video", lambda *a, **k: sent.append(("video", a, k)))
-                p(f"{mod}.send_message", lambda *a, **k: sent.append(("message", a, k)))
+            p("sebar.publish.shopee_pack.send_video", lambda *a, **k: sent.append(("video", a, k)))
+            p("sebar.publish.shopee_pack.send_message", lambda *a, **k: sent.append(("message", a, k)))
             for mod in (
                 "sebar.engine",
                 "sebar.ingest.scan",
@@ -197,16 +199,15 @@ def run_dryrun_pipeline(
 
             timed("ingest", scan_folder)
             timed("transcribe+segment+render+qc", drain)
-            approvals = timed("telegram", send_pending_approvals)
+            decisions = timed("auto approve", auto_approve)
             with get_session() as s:
-                clip_ids = s.scalars(
-                    select(Video.id)
+                clips = s.execute(
+                    select(Video.id, Video.clip_score)
                     .where(Video.parent_id.is_not(None))
                     .order_by(Video.id)
                 ).all()
-            rejected = clip_ids[-1]
-            for vid in clip_ids:
-                decide(vid, 1, approved=vid != rejected, decided_by="12345")
+            clip_ids = [vid for vid, _ in clips]
+            rejected = {vid for vid, score in clips if score < CAMPAIGN.auto_approve_score}
             timed("decide", drain)
             packs = timed("packs", export_shopee_packs)
             timed("archive", archive_finished)
@@ -231,19 +232,18 @@ def run_dryrun_pipeline(
                 r["status"] == "segmented" for r in rows if r["parent"] is None
             ),
             "two clips per source": len(clip_ids) == 2 * num_videos,
-            "one approval message per clip": approvals == len(clip_ids)
-            and sum(1 for kind, _, _ in sent if kind == "video") >= len(clip_ids),
+            "every clip decided by score": decisions == len(clip_ids)
+            and 0 < len(rejected) < len(clip_ids),
             "approved clips completed": all(
                 r["status"] == "completed"
                 for r in rows
-                if r["parent"] and r["id"] != rejected
+                if r["parent"] and r["id"] not in rejected
             ),
-            "rejected clip closed": next(
-                r["status"] for r in rows if r["id"] == rejected
-            )
-            == "closed",
+            "low-score clips closed": all(
+                r["status"] == "closed" for r in rows if r["id"] in rejected
+            ),
             "youtube+tiktok pack per approved clip": packs
-            == 2 * (len(clip_ids) - 1)
+            == 2 * (len(clip_ids) - len(rejected))
             == len(pack_texts),
             "campaign text in every pack": all(
                 t.read_text().rstrip().endswith(REQUIRED_TEXT) for t in pack_texts

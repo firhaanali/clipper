@@ -19,6 +19,8 @@ _CALLBACK_RE = re.compile(r"^[ar]:\d+:\d+$")
 
 def approver_ids() -> set[int]:
     ids: set[int] = set()
+    if not settings.telegram_bot_token:
+        return ids
     for item in settings.telegram_approver_chat_ids.split(","):
         s = item.strip()
         if s:

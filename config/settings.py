@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str = ""
     telegram_approver_chat_ids: str = ""
 
+    approval_mode: str = "auto"
+    auto_queue_days: int = 3
+    clip_expire_days: int = 3
+    pack_drive_folder: str = ""
+
     drive_service_account_file: str = ""
     drive_final_folder_id: str = ""
     drive_done_folder_id: str = ""

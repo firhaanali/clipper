@@ -102,6 +102,8 @@ def export_shopee_packs() -> int:
                     else:
                         send_video(chat_id, str(target), note[:1000])
 
+                _to_drive(target, f"{platform.value}-{name}-{tag}")
+
                 log_event(session, video.id, step, "done", tag)
                 session.commit()
                 created += 1
@@ -110,6 +112,18 @@ def export_shopee_packs() -> int:
                 advance(session, video.id, VideoStatus.completed, step="pack")
                 session.commit()
     return created
+
+
+def _to_drive(target: Path, stem: str) -> None:
+    if not settings.pack_drive_folder:
+        return
+    if settings.dry_run:
+        log.info("[DRY_RUN] skip Drive upload of %s", stem)
+        return
+    from sebar.publish import gdrive
+
+    gdrive.upload_file(target, f"{stem}.mp4", "video/mp4")
+    gdrive.upload_file(target.with_suffix(".txt"), f"{stem}.txt", "text/plain")
 
 
 def _all_packed(session, video_id: int) -> bool:

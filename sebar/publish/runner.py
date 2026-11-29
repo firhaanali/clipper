@@ -14,6 +14,7 @@ from sebar.publish import PermanentPublishError
 from sebar.publish.instagram import publish_reel
 from sebar.publish.schedule import aware
 from sebar.publish.youtube import upload_short
+from sebar.specs import load_campaigns
 
 log = get_logger(__name__)
 
@@ -39,6 +40,16 @@ PUBLISHERS: dict[Platform, Callable[[Path, dict], str]] = {
     Platform.youtube: _youtube,
     Platform.instagram: _instagram,
 }
+TEXT_FIELD = {Platform.youtube: "description", Platform.instagram: "caption"}
+
+
+def _with_required_text(platform: Platform, plan: dict, campaign: str | None) -> dict:
+    spec = load_campaigns().get(campaign or "")
+    if spec is None or not spec.required_text or platform not in TEXT_FIELD:
+        return plan
+    field = TEXT_FIELD[platform]
+    text = "\n\n".join(part for part in (plan.get(field, "").strip(), spec.required_text) if part)
+    return {**plan, field: text}
 
 
 def _finalize_video(session, video_id: int) -> None:
@@ -84,11 +95,12 @@ def _publish_one(post_id: int, now: dt.datetime) -> bool:
         post.scheduled_at = now + LEASE
         attempts, platform, video_id = post.attempts, post.platform, post.video_id
         render_path = Path(session.get(Render, post.render_id).file_path)
+        campaign = session.get(Video, video_id).campaign
         plan_json = session.scalars(
             select(EditPlan.plan_json).where(EditPlan.video_id == video_id)
             .order_by(EditPlan.version.desc())
         ).first()
-    plan = plan_json["platforms"][platform.value]
+    plan = _with_required_text(platform, plan_json["platforms"][platform.value], campaign)
 
     error: str | None = None
     permanent = False

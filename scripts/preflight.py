@@ -68,8 +68,7 @@ def _opencv() -> str:
 
 
 def _youtube() -> str:
-    from google.auth.transport.requests import Request
-    from google.oauth2.credentials import Credentials
+    from sebar.google_oauth import SCOPES, user_credentials
 
     for label, value in (
         ("YOUTUBE_CLIENT_ID", settings.youtube_client_id),
@@ -77,14 +76,21 @@ def _youtube() -> str:
         ("YOUTUBE_REFRESH_TOKEN", settings.youtube_refresh_token),
     ):
         _require(value, label)
-    Credentials(
-        None,
-        refresh_token=settings.youtube_refresh_token,
-        client_id=settings.youtube_client_id,
-        client_secret=settings.youtube_client_secret,
-        token_uri="https://oauth2.googleapis.com/token",
-    ).refresh(Request())
-    return f"refresh token valid, privacy={settings.youtube_privacy}"
+    granted = set(user_credentials().granted_scopes or [])
+    missing = [s.rsplit("/", 1)[-1] for s in SCOPES if granted and s not in granted]
+    if missing:
+        raise RuntimeError(f"token lacks {', '.join(missing)}: run python -m scripts.youtube_oauth again")
+    return f"token valid, privacy={settings.youtube_privacy}"
+
+
+def _pack_folder() -> str:
+    from sebar.publish.gdrive import folder_id
+
+    return f"'{settings.pack_drive_folder}' ({folder_id()})"
+
+
+def _fail(message: str) -> str:
+    raise RuntimeError(message)
 
 
 def _require(value: object, label: str) -> str:
@@ -114,8 +120,6 @@ CHECKS = [
     ("llm key", lambda: _require(
         settings.anthropic_api_key if settings.llm_provider == "anthropic" else settings.openrouter_api_key,
         f"{settings.llm_provider} api key")),
-    ("telegram token", lambda: _require(settings.telegram_bot_token, "TELEGRAM_BOT_TOKEN")),
-    ("telegram approvers", _approvers),
     ("campaigns", _campaigns),
 ]
 if any(c.drive_folder_id for c in load_campaigns().values()):
@@ -124,8 +128,15 @@ if any(c.youtube_channels for c in load_campaigns().values()):
     CHECKS.append(("youtube channels", _channels))
 if settings.transcribe_provider == "groq":
     CHECKS.append(("groq key", lambda: _require(settings.groq_api_key, "GROQ_API_KEY")))
-if settings.youtube_api_upload:
-    CHECKS.append(("youtube account", _youtube))
+if settings.approval_mode not in ("auto", "telegram"):
+    CHECKS.append(("approval mode", lambda: _fail(f"APPROVAL_MODE must be auto or telegram, got {settings.approval_mode!r}")))
+if settings.approval_mode == "telegram" or settings.telegram_bot_token:
+    CHECKS.append(("telegram token", lambda: _require(settings.telegram_bot_token, "TELEGRAM_BOT_TOKEN")))
+    CHECKS.append(("telegram approvers", _approvers))
+if settings.youtube_api_upload or settings.pack_drive_folder:
+    CHECKS.append(("google account", _youtube))
+if settings.pack_drive_folder:
+    CHECKS.append(("drive pack folder", _pack_folder))
 
 
 def main() -> int:

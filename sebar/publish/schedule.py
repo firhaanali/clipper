@@ -24,15 +24,26 @@ LOOKAHEAD_DAYS = 14
 
 class _Peak(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    weekday: str
-    weekend: str
+    weekday: list[str]
+    weekend: list[str]
+
+    @field_validator("weekday", "weekend", mode="before")
+    @classmethod
+    def _as_list(cls, v: object) -> object:
+        return [v] if isinstance(v, str) else v
 
     @field_validator("weekday", "weekend")
     @classmethod
-    def _hhmm(cls, v: str) -> str:
-        if not _TIME_RE.match(v):
-            raise ValueError(f"peak time must be 'HH:MM', got {v!r}")
-        return v
+    def _hhmm(cls, v: list[str]) -> list[str]:
+        if not v:
+            raise ValueError("at least one peak time is required")
+        for item in v:
+            if not _TIME_RE.match(item):
+                raise ValueError(f"peak time must be 'HH:MM', got {item!r}")
+        return sorted(set(v))
+
+    def slots_per_day(self) -> int:
+        return min(len(self.weekday), len(self.weekend))
 
 
 class PeakTimes(BaseModel):
@@ -55,21 +66,23 @@ def aware(value: dt.datetime) -> dt.datetime:
 
 
 def next_slot(
-    platform: Platform, now: dt.datetime, taken_days: set[dt.date], peaks: PeakTimes | None = None
+    platform: Platform, now: dt.datetime, taken: set[dt.datetime], peaks: PeakTimes | None = None
 ) -> dt.datetime:
     peaks = peaks or load_peak_times()
     tz = ZoneInfo(settings.timezone)
     peak = getattr(peaks, platform.value)
+    taken_utc = {aware(t).astimezone(dt.timezone.utc).replace(second=0, microsecond=0) for t in taken}
     today = now.astimezone(tz).date()
     for offset in range(LOOKAHEAD_DAYS + 1):
         day = today + dt.timedelta(days=offset)
-        hhmm = peak.weekend if day.weekday() >= 5 else peak.weekday
-        hour, minute = map(int, hhmm.split(":"))
-        slot = dt.datetime.combine(day, dt.time(hour, minute), tzinfo=tz) - dt.timedelta(
-            minutes=peaks.lead_minutes
-        )
-        if slot > now + MIN_GAP and slot.astimezone(tz).date() not in taken_days:
-            return slot.astimezone(dt.timezone.utc)
+        for hhmm in peak.weekend if day.weekday() >= 5 else peak.weekday:
+            hour, minute = map(int, hhmm.split(":"))
+            slot = dt.datetime.combine(day, dt.time(hour, minute), tzinfo=tz) - dt.timedelta(
+                minutes=peaks.lead_minutes
+            )
+            slot = slot.astimezone(dt.timezone.utc)
+            if slot > now + MIN_GAP and slot not in taken_utc:
+                return slot
     raise RuntimeError(f"no free {platform.value} slot in the next {LOOKAHEAD_DAYS} days")
 
 
@@ -77,7 +90,6 @@ def schedule_approved(now: dt.datetime | None = None) -> int:
     from sebar.publish.runner import PUBLISHERS
 
     now = now or dt.datetime.now(dt.timezone.utc)
-    tz = ZoneInfo(settings.timezone)
     created = 0
     with get_session() as session:
         video_ids = session.scalars(
@@ -105,16 +117,15 @@ def schedule_approved(now: dt.datetime | None = None) -> int:
                     if render.platform not in PUBLISHERS:
                         log.info("video %s: no publisher for %s yet", video_id, render.platform.value)
                         continue
-                    taken = {
-                        aware(t).astimezone(tz).date()
-                        for t in session.scalars(
+                    taken = set(
+                        session.scalars(
                             select(Post.scheduled_at).where(
                                 Post.platform == render.platform,
                                 Post.status != PostStatus.failed,
                                 Post.scheduled_at.is_not(None),
                             )
                         )
-                    }
+                    )
                     session.add(Post(
                         video_id=video_id, render_id=render.id, platform=render.platform,
                         scheduled_at=next_slot(render.platform, now, taken), ai_label=False,

@@ -6,20 +6,17 @@ from typing import Any
 import urllib.parse
 
 from google.auth.exceptions import RefreshError
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
 from config.logging_config import get_logger
 from config.settings import settings
+from sebar.google_oauth import user_credentials
 from sebar.publish import PermanentPublishError, PublishError
 
 log = get_logger(__name__)
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
-TOKEN_URI = "https://oauth2.googleapis.com/token"
 CATEGORY_HOWTO = "26"
 CHUNK_SIZE = 8 * 1024 * 1024
 
@@ -116,16 +113,7 @@ def _map_error(exc: Exception) -> PublishError:
 
 
 def _build_service() -> Any:
-    creds = Credentials(
-        token=None,
-        refresh_token=settings.youtube_refresh_token,
-        client_id=settings.youtube_client_id,
-        client_secret=settings.youtube_client_secret,
-        token_uri=TOKEN_URI,
-        scopes=SCOPES,
-    )
-    creds.refresh(Request())
-    return build("youtube", "v3", credentials=creds, cache_discovery=False)
+    return build("youtube", "v3", credentials=user_credentials(), cache_discovery=False)
 
 
 def upload_short(

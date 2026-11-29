@@ -47,8 +47,20 @@ def test_weekend_uses_weekend_peak():
 
 
 def test_taken_day_is_skipped():
-    taken = {dt.date(2026, 11, 2)}
+    taken = {dt.datetime(2026, 11, 2, 12, 0, tzinfo=UTC)}
     assert next_slot(Platform.youtube, MON_07_WIB, taken, PEAKS).day == 3
+
+
+def test_several_slots_per_day_fill_in_order():
+    peaks = PEAKS.model_copy(
+        update={"youtube": PEAKS.youtube.model_validate({"weekday": ["12:00", "20:00", "17:00"], "weekend": "10:00"})}
+    )
+    first = next_slot(Platform.youtube, MON_07_WIB, set(), peaks)
+    second = next_slot(Platform.youtube, MON_07_WIB, {first}, peaks)
+    third = next_slot(Platform.youtube, MON_07_WIB, {first, second}, peaks)
+    fourth = next_slot(Platform.youtube, MON_07_WIB, {first, second, third}, peaks)
+    assert [first.hour, second.hour, third.hour] == [4, 9, 12]
+    assert fourth.day == 3 and peaks.youtube.slots_per_day() == 1
 
 
 class Calls(list):

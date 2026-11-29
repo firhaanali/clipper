@@ -6,8 +6,7 @@ from pathlib import Path
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 from config.settings import settings
-
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+from sebar.google_oauth import SCOPES
 CLIENT_FILE = Path("credentials/client_secret.json")
 
 
