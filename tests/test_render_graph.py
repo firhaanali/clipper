@@ -38,6 +38,15 @@ def test_graph_without_ducking_or_bgm():
     assert "amix" not in g and "loudnorm" in g
 
 
+def test_source_banner_is_cut_before_reframing():
+    g = build_filter_graph(
+        trim=(1.0, 4.0), spec=SPEC, look=LOOK, audio=Audio(bgm_mood="none", duck_under_speech=False),
+        brand=BRAND, lut_path=None, has_bgm=False, crop_x=0.8, crop_bottom=0.25,
+    )
+    assert "setpts=PTS-STARTPTS,crop=iw:trunc(ih*0.7500/2)*2:0:0,crop='min(iw" in g
+    assert "crop=iw:trunc" not in _graph()
+
+
 @pytest.fixture
 def media(tmp_path):
     src, bgm, lut = tmp_path / "src.mp4", tmp_path / "bgm.wav", tmp_path / "id.cube"

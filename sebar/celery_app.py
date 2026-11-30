@@ -34,13 +34,22 @@ celery_app.conf.update(
         "send-approvals": {"task": "sebar.send_approvals", "schedule": 60.0},
         "schedule-approved": {"task": "sebar.schedule_approved", "schedule": 60.0},
         "publish-due": {"task": "sebar.publish_due", "schedule": 60.0},
-        "refresh-instagram-token": {"task": "sebar.refresh_instagram_token", "schedule": 86400.0},
+        "refresh-instagram-token": {
+            "task": "sebar.refresh_instagram_token",
+            "schedule": 86400.0,
+        },
         "archive-drive": {"task": "sebar.archive_drive", "schedule": 300.0},
         "send-alerts": {"task": "sebar.send_alerts", "schedule": 60.0},
         "export-shopee-packs": {"task": "sebar.export_shopee_packs", "schedule": 300.0},
-        "daily-sync": {"task": "sebar.daily_sync", "schedule": crontab(hour=8, minute=0)},
+        "daily-sync": {
+            "task": "sebar.daily_sync",
+            "schedule": crontab(hour=8, minute=0),
+        },
         "submit-list": {"task": "sebar.submit_list", "schedule": crontab(minute=10)},
-        "weekly-report": {"task": "sebar.weekly_report", "schedule": crontab(hour=9, minute=0, day_of_week=1)},
+        "weekly-report": {
+            "task": "sebar.weekly_report",
+            "schedule": crontab(hour=9, minute=0, day_of_week=1),
+        },
     },
 )
 
@@ -49,7 +58,13 @@ class StepTask(Task):
     def on_retry(self, exc, task_id, args, kwargs, einfo):
         video_id, step_name = args
         with get_session() as session:
-            log_event(session, video_id, step_name, "retry", f"{type(exc).__name__}: {exc}"[:2000])
+            log_event(
+                session,
+                video_id,
+                step_name,
+                "retry",
+                f"{type(exc).__name__}: {exc}"[:2000],
+            )
 
     def on_failure(self, exc, task_id, args, kwargs, einfo):
         video_id, step_name = args
@@ -96,11 +111,24 @@ def submit_list() -> bool:
     return refresh_submit_list()
 
 
-@celery_app.task(name="sebar.scan_drive", time_limit=2 * 60 * 60, soft_time_limit=2 * 60 * 60 - 300)
+@celery_app.task(
+    name="sebar.scan_drive", time_limit=2 * 60 * 60, soft_time_limit=2 * 60 * 60 - 300
+)
 def scan_drive() -> int:
+    import redis
+
     from sebar.ingest.scan import scan_folder
 
-    return scan_folder()
+    lock = redis.Redis.from_url(settings.redis_url).lock(
+        "sebar:scan", timeout=2 * 60 * 60
+    )
+    if not lock.acquire(blocking=False):
+        log.info("scan skipped: another scan is still running")
+        return 0
+    try:
+        return scan_folder()
+    finally:
+        lock.release()
 
 
 @celery_app.task(name="sebar.send_approvals")
@@ -147,7 +175,9 @@ def refresh_instagram_token() -> bool:
         return refresh_token_if_needed()
     except PublishError as exc:
         log.error("instagram token refresh failed: %s", exc)
-        notify_approvers(f"⚠️ Refresh token Instagram gagal: {exc}. Jalankan ulang scripts.instagram_connect sebelum token kedaluwarsa.")
+        notify_approvers(
+            f"⚠️ Refresh token Instagram gagal: {exc}. Jalankan ulang scripts.instagram_connect sebelum token kedaluwarsa."
+        )
         return False
 
 
@@ -172,4 +202,4 @@ def export_shopee_packs() -> int:
     return run()
 
 
-import sebar.handlers  # noqa: E402,F401  (registers step handlers)
+import sebar.handlers  # noqa: F401  (registers step handlers)

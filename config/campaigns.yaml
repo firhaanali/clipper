@@ -4,6 +4,7 @@
 # youtube_channels: creator channels (@handle, UC... id or URL); new long videos are downloaded automatically.
 # channel_recent: how many of each channel's latest videos are considered on every scan.
 # source_urls: direct links to source videos (Dropbox links work); each is downloaded once.
+# source_crop_bottom: share of the source height to cut off at the bottom before reframing (e.g. 0.25 for a title banner).
 # required_text: text the campaign requires on every platform; appended to every caption by code.
 # platform_text: extra required text per platform (youtube, instagram, tiktok), e.g. each platform's tag handle.
 # rules: the campaign's content rules in plain words; given to the LLM and shown in Telegram.
@@ -13,6 +14,7 @@ DEMO:
   drive_folder_id: ""
   youtube_channels: []
   source_urls: []
+  source_crop_bottom: 0.0
   channel_recent: 2
   language: id          # id or en: Whisper language and caption language
   cpm_usd: 1.0          # payout per 1,000 verified views, for reports

@@ -18,7 +18,7 @@ from sebar.planner.schema import EditPlan as Plan
 from sebar.render.graph import render as render_graph
 from sebar.render.overlays import build_overlay_chain
 from sebar.render.reframe import face_center_x
-from sebar.specs import load_brand, load_platforms
+from sebar.specs import load_brand, load_campaigns, load_platforms
 
 MANUAL_MUSIC = {Platform.tiktok}
 
@@ -57,6 +57,8 @@ def render(video_id: int) -> VideoStatus | None:
         if row is None or video is None or transcript is None:
             raise PermanentError(f"video {video_id} is missing plan or transcript")
         is_clip = video.parent_id is not None
+        campaign = load_campaigns().get(video.campaign or "") if is_clip else None
+        crop_bottom = campaign.source_crop_bottom if campaign else 0.0
         product = session.get(Product, video.sku) if video.sku else None
         if product is None and not is_clip:
             raise PermanentError(f"video {video_id}: SKU {video.sku!r} is not in products")
@@ -107,11 +109,13 @@ def render(video_id: int) -> VideoStatus | None:
             shutil.copyfile(rendered, out)
         else:
             if is_clip:
-                crop_x = face_center_x(src, *trim)
+                crop_x = face_center_x(
+                    src, *trim, out_aspect=spec.width / spec.height, crop_bottom=crop_bottom
+                )
             render_graph(
                 src=src, out=out, trim=trim, spec=spec, look=plan.look, audio=plan.audio,
                 brand=brand, lut=lut, bgm=None if platform in MANUAL_MUSIC else bgm, overlays=chain,
-                crop_x=crop_x,
+                crop_x=crop_x, crop_bottom=crop_bottom,
             )
             if is_clip:
                 rendered = out

@@ -16,8 +16,9 @@ class Settings(BaseSettings):
     claude_model: str = "claude-haiku-5-5"
     openrouter_api_key: str = ""
     openrouter_model: str = "deepseek/deepseek-v4.1-flash-1017"
+    openrouter_reasoning_effort: str = "low"
     llm_provider: str = "anthropic"
-    llm_max_tokens: int = 4000
+    llm_max_tokens: int = 16000
     llm_timeout_s: float = 120.0
     llm_input_usd_per_mtok: float = 0.0
     llm_output_usd_per_mtok: float = 0.0

@@ -143,6 +143,7 @@ class CampaignSpec(BaseSpec):
     min_score: float = 50
     auto_approve_score: float = 70
     source_urls: list[str] = []
+    source_crop_bottom: float = 0.0
     required_text: str = ""
     platform_text: dict[str, str] = {}
     rules: str = ""
@@ -160,6 +161,8 @@ class CampaignSpec(BaseSpec):
             raise ValueError("max_clips must be in 1..15")
         if not 1 <= self.channel_recent <= 10:
             raise ValueError("channel_recent must be in 1..10")
+        if not 0 <= self.source_crop_bottom < 0.5:
+            raise ValueError("source_crop_bottom must be in 0..0.5")
         unknown = set(self.platform_text) - {p.value for p in Platform}
         if unknown:
             raise ValueError(f"platform_text has unknown platforms: {', '.join(sorted(unknown))}")

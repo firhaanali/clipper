@@ -64,7 +64,7 @@ def test_openrouter_fake_client_and_cost(monkeypatch):
     calls = []
     payload = {
         "model": "returned-model",
-        "choices": [{"message": {"content": "answer"}}],
+        "choices": [{"message": {"content": "answer"}, "finish_reason": "stop"}],
         "usage": {"prompt_tokens": 1000, "completion_tokens": 200},
     }
     response = SimpleNamespace(raise_for_status=lambda: None, json=lambda: payload)
@@ -81,6 +81,9 @@ def test_openrouter_fake_client_and_cost(monkeypatch):
                 "json": {
                     "model": "test-model",
                     "max_tokens": 123,
+                    "response_format": {"type": "json_object"},
+                    "reasoning": {"effort": "low"},
+                    "usage": {"include": True},
                     "messages": [
                         {"role": "system", "content": "system"},
                         {"role": "user", "content": "user"},
@@ -89,6 +92,21 @@ def test_openrouter_fake_client_and_cost(monkeypatch):
             },
         )
     ]
+
+
+def test_openrouter_reports_its_own_cost_and_truncation(monkeypatch):
+    monkeypatch.setattr(settings, "openrouter_api_key", "dummy")
+    payload = {
+        "model": "m",
+        "choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5, "cost": 0.0042},
+    }
+    client = SimpleNamespace(post=lambda url, **kw: SimpleNamespace(raise_for_status=lambda: None, json=lambda: payload))
+    assert OpenRouterProvider(client).complete("s", "u").cost_usd == 0.0042
+
+    payload["choices"][0].update(message={"content": ""}, finish_reason="length")
+    with pytest.raises(RuntimeError, match="max_tokens"):
+        OpenRouterProvider(client).complete("s", "u")
 
 
 def test_get_provider_openrouter(monkeypatch):

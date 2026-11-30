@@ -22,6 +22,7 @@ def build_filter_graph(
     has_bgm: bool,
     overlays: str | None = None,
     crop_x: float | None = None,
+    crop_bottom: float = 0.0,
 ) -> str:
     start, end = trim
     length = end - start
@@ -31,7 +32,8 @@ def build_filter_graph(
     crop = f"crop='min(iw,ih*{w}/{h})':'min(ih,iw*{h}/{w})'"
     if crop_x is not None:
         crop += f":'max(0,min(iw-ow,{crop_x}*iw-ow/2))':'(ih-oh)/2'"
-    video = f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,{crop},scale={w}:{h},setsar=1"
+    keep = f"crop=iw:trunc(ih*{1 - crop_bottom:.4f}/2)*2:0:0," if crop_bottom > 0 else ""
+    video = f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,{keep}{crop},scale={w}:{h},setsar=1"
     if lut_path is None:
         video += f",format=yuv420p[{out_label}]"
     else:
@@ -104,12 +106,13 @@ def render(
     bgm: Path | None = None,
     overlays: str | None = None,
     crop_x: float | None = None,
+    crop_bottom: float = 0.0,
 ) -> Path:
     start, end = trim
     graph = build_filter_graph(
         trim=(0, round(end - start, 3)), spec=spec, look=look, audio=audio, brand=brand,
         lut_path=str(lut) if lut is not None else None, has_bgm=bgm is not None,
-        overlays=overlays, crop_x=crop_x,
+        overlays=overlays, crop_x=crop_x, crop_bottom=crop_bottom,
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(

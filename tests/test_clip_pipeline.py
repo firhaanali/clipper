@@ -302,3 +302,31 @@ def test_youtube_pack_skipped_when_api_upload_is_on(env, monkeypatch):
             )
     assert shopee_pack.export_shopee_packs() == 1
     assert not (env / "media" / "youtube_ready").exists()
+
+
+def test_speaker_is_the_face_whose_mouth_moves():
+    from sebar.render.reframe import FaceTrack, pick_speaker, track_faces
+
+    tracks: list[FaceTrack] = []
+    for _ in range(10):
+        track_faces(tracks, 0.17, 2.0)
+        track_faces(tracks, 0.55, 20.0)
+        track_faces(tracks, 0.90, 1.0)
+    track_faces(tracks, 0.30, 50.0)
+    assert pick_speaker(tracks, 16) == 0.55
+    assert pick_speaker([], 16) is None
+
+
+def test_crop_stays_inside_the_speakers_panel():
+    import numpy as np
+
+    from sebar.render.reframe import find_seams, fit_in_panel
+
+    profile = np.full(640, 3.0)
+    profile[::7] += 0.5
+    profile[[219, 433]] = 60.0
+    seams = find_seams(profile)
+    assert [round(s, 2) for s in seams] == [0.34, 0.68]
+    assert fit_in_panel(0.62, seams, 0.24) == round(seams[1] - 0.012 - 0.12, 4)
+    assert fit_in_panel(0.55, [], 0.24) == 0.55
+    assert fit_in_panel(0.5, [0.45, 0.55], 0.24) == 0.5

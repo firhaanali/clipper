@@ -146,3 +146,27 @@ def test_required_text_per_platform(monkeypatch):
         out["caption"]
         == "One lesson on pricing.\n\nFull episode on our channel @pod.ig"
     )
+
+
+def test_scan_task_skips_while_another_scan_runs(monkeypatch):
+    import redis
+
+    from sebar import celery_app
+
+    held = {"taken": False}
+
+    class Lock:
+        def acquire(self, blocking):
+            if held["taken"]:
+                return False
+            held["taken"] = True
+            return True
+
+        def release(self):
+            held["taken"] = False
+
+    monkeypatch.setattr(redis.Redis, "from_url", lambda url: type("R", (), {"lock": lambda self, name, timeout: Lock()})())
+    monkeypatch.setattr(scan, "scan_folder", lambda: 3)
+    assert celery_app.scan_drive() == 3
+    held["taken"] = True
+    assert celery_app.scan_drive() == 0
