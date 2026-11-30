@@ -1,14 +1,18 @@
+# Example only. Put your real campaigns in config/campaigns.local.yaml (gitignored, same format); it is used when it exists.
 # One entry per clipping campaign. The key is the campaign code stored on every clip.
 # drive_folder_id: the Drive folder where you drop this campaign's long source videos.
 # youtube_channels: creator channels (@handle, UC... id or URL); new long videos are downloaded automatically.
 # channel_recent: how many of each channel's latest videos are considered on every scan.
-# required_text: tags, mentions or links the campaign requires; appended to every caption by code.
+# source_urls: direct links to source videos (Dropbox links work); each is downloaded once.
+# required_text: text the campaign requires on every platform; appended to every caption by code.
+# platform_text: extra required text per platform (youtube, instagram, tiktok), e.g. each platform's tag handle.
 # rules: the campaign's content rules in plain words; given to the LLM and shown in Telegram.
 # whop_url: the campaign's Whop page, shown next to its links in "Link Setor Whop.txt".
 DEMO:
   name: Demo Campaign
   drive_folder_id: ""
   youtube_channels: []
+  source_urls: []
   channel_recent: 2
   language: id          # id or en: Whisper language and caption language
   cpm_usd: 1.0          # payout per 1,000 verified views, for reports
@@ -17,6 +21,10 @@ DEMO:
   max_clips: 8
   min_score: 50         # clips the LLM scores lower are not rendered
   auto_approve_score: 70  # APPROVAL_MODE=auto: clips at or above this are approved
-  required_text: "#democampaign @democreator"
+  required_text: "#democampaign"
+  platform_text:
+    youtube: "@democreator-yt"
+    instagram: "@democreator.ig"
+    tiktok: "@democreator_tt"
   rules: "Wajib kredit kreator di caption. Tanpa musik tambahan. Tanpa konten sensitif."
   whop_url: ""

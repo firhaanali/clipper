@@ -58,10 +58,7 @@ def export_shopee_packs() -> int:
             select(Video).where(Video.status.in_([VideoStatus.approved, VideoStatus.completed])).order_by(Video.id)
         ).all()
         for video in videos:
-            required_text = ""
-            if video.campaign:
-                spec = load_campaigns().get(video.campaign)
-                required_text = spec.required_text if spec else ""
+            spec = load_campaigns().get(video.campaign or "")
             for platform, (step, folder_name, hint) in PACKS.items():
                 if platform == Platform.youtube and settings.youtube_api_upload:
                     continue
@@ -86,6 +83,7 @@ def export_shopee_packs() -> int:
                     )
                 ) or {}
                 product = session.get(Product, video.sku) if video.sku else None
+                required_text = spec.required_for(platform.value) if spec else ""
                 caption = _caption_text(platform, plan, product, required_text)
 
                 name = f"{video.campaign}-clip-{video.id}" if video.parent_id else (video.sku or f"video-{video.id}")

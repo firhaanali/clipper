@@ -26,7 +26,7 @@ createdb clipper                # match DATABASE_URL
 alembic upgrade head
 ```
 
-Add a campaign to `config/campaigns.yaml`:
+Add your campaigns to `config/campaigns.local.yaml` (gitignored; used instead of the example `config/campaigns.yaml` when it exists):
 
 ```yaml
 MYCAMPAIGN:
@@ -40,12 +40,17 @@ MYCAMPAIGN:
   max_duration_s: 60
   max_clips: 8
   min_score: 50
-  required_text: "#campaigntag @creator"
+  source_urls: []
+  required_text: "Full episode on the creator's channel"
+  platform_text:
+    youtube: "@creator-yt"
+    instagram: "@creator.ig"
+    tiktok: "@creator_tt"
   rules: "Credit the creator. No added music."
-  whop_url: "https://whop.com/..."
+  whop_url: "https://contentrewards.com/c/campaigns/..."
 ```
 
-`youtube_channels` is checked every 15 minutes; only the latest `channel_recent` videos per channel are considered and anything shorter than three times `max_duration_s` is skipped. `drive_folder_id` is optional.
+`youtube_channels` is checked every 15 minutes; only the latest `channel_recent` videos per channel are considered and anything shorter than three times `max_duration_s` is skipped. `source_urls` takes direct links to source videos, such as the Dropbox files a campaign provides; each is downloaded once. `drive_folder_id` is optional. `required_text` goes on every platform and `platform_text` adds each platform's own tag.
 
 For fast transcription set `TRANSCRIBE_PROVIDER=groq` and `GROQ_API_KEY` in `.env`; the default `local` runs faster-whisper on the CPU.
 

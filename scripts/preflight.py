@@ -32,9 +32,12 @@ def _campaigns() -> str:
         raise RuntimeError("config/campaigns.yaml is empty")
     if "DEMO" in campaigns:
         raise RuntimeError("replace the DEMO entry in config/campaigns.yaml with a real campaign")
-    missing = [code for code, c in campaigns.items() if not c.drive_folder_id and not c.youtube_channels]
+    missing = [
+        code for code, c in campaigns.items()
+        if not c.drive_folder_id and not c.youtube_channels and not c.source_urls
+    ]
     if missing:
-        raise RuntimeError(f"no drive_folder_id or youtube_channels for {', '.join(missing)}")
+        raise RuntimeError(f"no drive_folder_id, youtube_channels or source_urls for {', '.join(missing)}")
     return ", ".join(campaigns)
 
 
@@ -58,6 +61,23 @@ def _channels() -> str:
             if not videos:
                 raise RuntimeError(f"{code}: no videos found on {channel}")
             found.append(f"{channel}: {videos[0].title[:40]}")
+    return "; ".join(found)
+
+
+def _source_urls() -> str:
+    import httpx
+
+    from sebar.ingest.url_source import direct_url, file_name
+
+    found = []
+    for code, c in load_campaigns().items():
+        for url in c.source_urls:
+            with httpx.stream("GET", direct_url(url), follow_redirects=True, timeout=30.0) as resp:
+                resp.raise_for_status()
+                if resp.headers.get("content-type", "").startswith("text/"):
+                    raise RuntimeError(f"{code}: {file_name(url)} is not a direct file link")
+                size = int(resp.headers.get("content-length") or 0)
+            found.append(f"{file_name(url)} ({size / 1e6:.0f} MB)")
     return "; ".join(found)
 
 
@@ -143,6 +163,8 @@ if any(c.drive_folder_id for c in load_campaigns().values()):
     CHECKS.append(("drive", _drive))
 if any(c.youtube_channels for c in load_campaigns().values()):
     CHECKS.append(("youtube channels", _channels))
+if any(c.source_urls for c in load_campaigns().values()):
+    CHECKS.append(("source urls", _source_urls))
 if settings.transcribe_provider == "groq":
     CHECKS.append(("groq key", lambda: _require(settings.groq_api_key, "GROQ_API_KEY")))
 if settings.approval_mode not in ("auto", "telegram"):

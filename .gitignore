@@ -20,3 +20,4 @@ celerybeat-schedule*
 .playwright-mcp/
 .run/
 dump.rdb
+config/campaigns.local.yaml

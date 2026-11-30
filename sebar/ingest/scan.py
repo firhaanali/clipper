@@ -11,7 +11,7 @@ from config.settings import settings
 from db.models import SourceType, Video, VideoStatus
 from db.session import get_session
 from sebar.engine import dispatch_next
-from sebar.ingest import drive, youtube
+from sebar.ingest import drive, url_source, youtube
 from sebar.specs import CampaignSpec, load_campaigns
 
 log = get_logger(__name__)
@@ -32,12 +32,14 @@ def scan_folder(folder_id: str | None = None, campaign: str | None = None) -> in
     count = 0
     errors: list[str] = []
     for code, spec in load_campaigns().items():
-        if not spec.drive_folder_id and not spec.youtube_channels:
-            log.warning("campaign %s has no drive_folder_id or youtube_channels", code)
+        if not spec.drive_folder_id and not spec.youtube_channels and not spec.source_urls:
+            log.warning("campaign %s has no drive_folder_id, youtube_channels or source_urls", code)
         sources = [
             (ch, functools.partial(_scan_channel, ch, code, spec))
             for ch in spec.youtube_channels
         ]
+        if spec.source_urls:
+            sources.append(("source_urls", functools.partial(_scan_urls, code, spec)))
         if spec.drive_folder_id:
             sources.append(
                 (
@@ -113,6 +115,52 @@ def _scan_channel(channel: str, campaign: str, spec: CampaignSpec) -> int:
         )
         new_count += 1
         dispatch_next(video_id, VideoStatus.discovered)
+    return new_count
+
+
+def _scan_urls(campaign: str, spec: CampaignSpec) -> int:
+    keys = {url_source.source_key(url): url for url in spec.source_urls}
+    with get_session() as session:
+        known = set(
+            session.scalars(select(Video.drive_file_id).where(Video.drive_file_id.in_(keys)))
+        )
+
+    incoming_dir = Path(settings.media_dir) / "incoming"
+    incoming_dir.mkdir(parents=True, exist_ok=True)
+    new_count = 0
+    errors: list[str] = []
+    for key, url in keys.items():
+        if key in known:
+            continue
+        name = url_source.file_name(url)
+        with get_session() as session:
+            video = Video(
+                drive_file_id=key,
+                checksum=key,
+                source_type=SourceType.final,
+                campaign=campaign,
+                file_name=name,
+                status=VideoStatus.discovered,
+            )
+            session.add(video)
+            session.flush()
+            video_id = video.id
+            dest = incoming_dir / f"{video_id}{Path(name).suffix}"
+            try:
+                url_source.download(url, dest)
+                session.commit()
+            except Exception as exc:
+                session.rollback()
+                for leftover in incoming_dir.glob(f"{video_id}.*"):
+                    leftover.unlink(missing_ok=True)
+                log.error("download of %s for campaign %s failed: %s", name, campaign, exc)
+                errors.append(f"{name}: {exc}")
+                continue
+        log.info("ingested %s for campaign %s as video %s", name, campaign, video_id)
+        new_count += 1
+        dispatch_next(video_id, VideoStatus.discovered)
+    if errors:
+        raise RuntimeError("; ".join(errors))
     return new_count
 
 

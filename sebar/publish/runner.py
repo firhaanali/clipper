@@ -45,10 +45,11 @@ TEXT_FIELD = {Platform.youtube: "description", Platform.instagram: "caption"}
 
 def _with_required_text(platform: Platform, plan: dict, campaign: str | None) -> dict:
     spec = load_campaigns().get(campaign or "")
-    if spec is None or not spec.required_text or platform not in TEXT_FIELD:
+    required = spec.required_for(platform.value) if spec else ""
+    if not required or platform not in TEXT_FIELD:
         return plan
     field = TEXT_FIELD[platform]
-    text = "\n\n".join(part for part in (plan.get(field, "").strip(), spec.required_text) if part)
+    text = "\n\n".join(part for part in (plan.get(field, "").strip(), required) if part)
     return {**plan, field: text}
 
 

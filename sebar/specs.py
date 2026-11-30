@@ -142,9 +142,15 @@ class CampaignSpec(BaseSpec):
     max_clips: int = 8
     min_score: float = 50
     auto_approve_score: float = 70
+    source_urls: list[str] = []
     required_text: str = ""
+    platform_text: dict[str, str] = {}
     rules: str = ""
     whop_url: str = ""
+
+    def required_for(self, platform: str) -> str:
+        parts = (self.required_text.strip(), self.platform_text.get(platform, "").strip())
+        return " ".join(part for part in parts if part)
 
     @model_validator(mode="after")
     def validate_campaign(self) -> CampaignSpec:
@@ -154,12 +160,21 @@ class CampaignSpec(BaseSpec):
             raise ValueError("max_clips must be in 1..15")
         if not 1 <= self.channel_recent <= 10:
             raise ValueError("channel_recent must be in 1..10")
+        unknown = set(self.platform_text) - {p.value for p in Platform}
+        if unknown:
+            raise ValueError(f"platform_text has unknown platforms: {', '.join(sorted(unknown))}")
         return self
+
+
+CAMPAIGNS_FILE = BASE_DIR / "config" / "campaigns.yaml"
+LOCAL_CAMPAIGNS_FILE = BASE_DIR / "config" / "campaigns.local.yaml"
 
 
 @functools.lru_cache
 def load_campaigns(path: Path | str | None = None) -> dict[str, CampaignSpec]:
-    file_path = Path(path) if path is not None else BASE_DIR / "config" / "campaigns.yaml"
+    if path is None:
+        path = LOCAL_CAMPAIGNS_FILE if LOCAL_CAMPAIGNS_FILE.is_file() else CAMPAIGNS_FILE
+    file_path = Path(path)
     with open(file_path, "r", encoding="utf-8") as f:
         data: Any = yaml.safe_load(f) or {}
     if not isinstance(data, dict):
