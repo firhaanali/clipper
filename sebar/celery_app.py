@@ -39,6 +39,7 @@ celery_app.conf.update(
         "send-alerts": {"task": "sebar.send_alerts", "schedule": 60.0},
         "export-shopee-packs": {"task": "sebar.export_shopee_packs", "schedule": 300.0},
         "daily-sync": {"task": "sebar.daily_sync", "schedule": crontab(hour=8, minute=0)},
+        "submit-list": {"task": "sebar.submit_list", "schedule": crontab(minute=10)},
         "weekly-report": {"task": "sebar.weekly_report", "schedule": crontab(hour=9, minute=0, day_of_week=1)},
     },
 )
@@ -86,6 +87,13 @@ def daily_sync() -> int:
     from sebar.report import daily_sync as run
 
     return run()
+
+
+@celery_app.task(name="sebar.submit_list")
+def submit_list() -> bool:
+    from sebar.report import refresh_submit_list
+
+    return refresh_submit_list()
 
 
 @celery_app.task(name="sebar.scan_drive", time_limit=2 * 60 * 60, soft_time_limit=2 * 60 * 60 - 300)

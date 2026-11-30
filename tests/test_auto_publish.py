@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 import db.session
 from config.settings import settings
 from db.models import (
-    Approval, Base, ClipView, EditPlan, Platform, Post, PostStatus, Render, SourceType, Video, VideoStatus,
+    Approval, Base, ClipView, EditPlan, JobEvent, Platform, Post, PostStatus, Render, SourceType, Video, VideoStatus,
 )
 from db.session import get_session
 from sebar import celery_app, report
@@ -179,3 +179,57 @@ def test_youtube_views_are_synced(env, monkeypatch):
     assert report.sync_youtube_views() == 1
     with get_session() as s:
         assert s.get(ClipView, (clip, Platform.youtube)).views == 4321
+
+
+def test_submit_list_has_links_per_campaign(env, monkeypatch):
+    monkeypatch.setattr(report, "load_campaigns", lambda: {
+        "POD": CampaignSpec(name="Pod", whop_url="https://whop.com/example/pod"),
+    })
+    yt, ig, tt, old = (add_clip(s, status=VideoStatus.completed) for s in (90, 85, 80, 75))
+    with get_session() as s:
+        render_id = s.scalar(select(Render.id).where(Render.video_id == yt))
+        s.add_all([
+            Post(video_id=yt, render_id=render_id, platform=Platform.youtube, status=PostStatus.published,
+                 external_id="abc123", published_at=NOW - dt.timedelta(hours=2)),
+            Post(video_id=ig, render_id=render_id, platform=Platform.instagram, status=PostStatus.published,
+                 external_id="1789", published_at=NOW - dt.timedelta(hours=1)),
+            Post(video_id=old, render_id=render_id, platform=Platform.youtube, status=PostStatus.published,
+                 external_id="old1", published_at=NOW - dt.timedelta(days=4)),
+            JobEvent(video_id=tt, step="tiktok_pack", status="done", message="v1",
+                     created_at=NOW - dt.timedelta(hours=3)),
+        ])
+    monkeypatch.setattr(report, "_instagram_permalinks", lambda ids: {"1789": "https://www.instagram.com/reel/XYZ/"})
+
+    text = report.build_submit_list(NOW)
+
+    assert "Setor di: https://whop.com/example/pod" in text
+    assert f"klip {yt} youtube" in text and "https://youtube.com/shorts/abc123" in text
+    assert f"klip {ig} instagram" in text and "https://www.instagram.com/reel/XYZ/" in text
+    assert f"tiktok-POD-clip-{tt}-v1.mp4" in text
+    assert "old1" not in text
+
+
+def test_submit_list_survives_instagram_failure(env, monkeypatch):
+    monkeypatch.setattr(report, "load_campaigns", lambda: CAMPAIGNS)
+    clip = add_clip(90, status=VideoStatus.completed)
+    with get_session() as s:
+        render_id = s.scalar(select(Render.id).where(Render.video_id == clip))
+        s.add(Post(video_id=clip, render_id=render_id, platform=Platform.instagram, status=PostStatus.published,
+                   external_id="1789", published_at=NOW))
+
+    def boom(ids):
+        raise RuntimeError("graph down")
+
+    monkeypatch.setattr(report, "_instagram_permalinks", boom)
+    assert "link belum tersedia, media 1789" in report.build_submit_list(NOW)
+
+
+def test_submit_list_goes_to_drive(env, monkeypatch):
+    monkeypatch.setattr(report, "load_campaigns", lambda: CAMPAIGNS)
+    written = {}
+    monkeypatch.setattr("sebar.publish.gdrive.put_text", lambda name, text: written.update({name: text}))
+    assert report.refresh_submit_list() is False
+    monkeypatch.setattr(settings, "dry_run", False)
+    monkeypatch.setattr(settings, "pack_drive_folder", "Clipper Paket")
+    assert report.refresh_submit_list() is True
+    assert "Belum ada klip tayang" in written[report.SUBMIT_FILE]

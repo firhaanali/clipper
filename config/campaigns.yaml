@@ -4,6 +4,7 @@
 # channel_recent: how many of each channel's latest videos are considered on every scan.
 # required_text: tags, mentions or links the campaign requires; appended to every caption by code.
 # rules: the campaign's content rules in plain words; given to the LLM and shown in Telegram.
+# whop_url: the campaign's Whop page, shown next to its links in "Link Setor Whop.txt".
 DEMO:
   name: Demo Campaign
   drive_folder_id: ""
@@ -18,3 +19,4 @@ DEMO:
   auto_approve_score: 70  # APPROVAL_MODE=auto: clips at or above this are approved
   required_text: "#democampaign @democreator"
   rules: "Wajib kredit kreator di caption. Tanpa musik tambahan. Tanpa konten sensitif."
+  whop_url: ""

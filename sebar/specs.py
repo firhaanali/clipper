@@ -144,6 +144,7 @@ class CampaignSpec(BaseSpec):
     auto_approve_score: float = 70
     required_text: str = ""
     rules: str = ""
+    whop_url: str = ""
 
     @model_validator(mode="after")
     def validate_campaign(self) -> CampaignSpec:

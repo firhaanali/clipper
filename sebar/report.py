@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import datetime as dt
 from collections import defaultdict
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
 from config.logging_config import get_logger
 from config.settings import settings
-from db.models import ClipView, Platform, Post, PostStatus, Video, VideoStatus
+from db.models import ClipView, JobEvent, Platform, Post, PostStatus, Video, VideoStatus
 from db.session import get_session
 from sebar.approval.telegram import approver_ids, send_message
 from sebar.specs import load_campaigns
@@ -17,6 +18,9 @@ log = get_logger(__name__)
 VIEW_PLATFORMS = {Platform.youtube.value, Platform.tiktok.value}
 REPORT_DAYS = 7
 REPORT_FILE = "Laporan Clipper.txt"
+SUBMIT_FILE = "Link Setor Whop.txt"
+SUBMIT_DAYS = 3
+PACK_STEPS = {"tiktok_pack": "tiktok", "youtube_pack": "youtube"}
 STATS_BATCH = 50
 
 
@@ -191,3 +195,100 @@ def daily_sync() -> int:
     if errors:
         raise RuntimeError(f"view sync failed: {'; '.join(errors)}")
     return updated
+
+
+def _instagram_permalinks(media_ids: list[str]) -> dict[str, str]:
+    import httpx
+
+    from sebar.security.tokens import load_account
+
+    _, token, _ = load_account(Platform.instagram)
+    base = f"https://graph.facebook.com/{settings.instagram_graph_version}"
+    links = {}
+    with httpx.Client(timeout=30.0, headers={"Authorization": f"Bearer {token}"}) as client:
+        for media_id in media_ids:
+            resp = client.get(f"{base}/{media_id}", params={"fields": "permalink"})
+            if resp.status_code == 200 and resp.json().get("permalink"):
+                links[media_id] = resp.json()["permalink"]
+            else:
+                log.warning("instagram permalink for %s failed: HTTP %s", media_id, resp.status_code)
+    return links
+
+
+def build_submit_list(now: dt.datetime | None = None) -> str:
+    now = now or dt.datetime.now(dt.timezone.utc)
+    since = now - dt.timedelta(days=SUBMIT_DAYS)
+    tz = ZoneInfo(settings.timezone)
+    campaigns = load_campaigns()
+    with get_session() as session:
+        posts = session.execute(
+            select(Post.platform, Post.external_id, Post.published_at, Video.id, Video.campaign)
+            .join(Video, Video.id == Post.video_id)
+            .where(
+                Post.status == PostStatus.published,
+                Post.published_at >= since,
+                Post.external_id.is_not(None),
+                Post.external_id != "DRYRUN",
+            )
+            .order_by(Post.published_at.desc())
+        ).all()
+        packs = session.execute(
+            select(JobEvent.step, JobEvent.message, JobEvent.created_at, Video.id, Video.campaign)
+            .join(Video, Video.id == JobEvent.video_id)
+            .where(
+                JobEvent.step.in_(PACK_STEPS),
+                JobEvent.status == "done",
+                JobEvent.created_at >= since,
+                Video.parent_id.is_not(None),
+            )
+            .order_by(JobEvent.created_at.desc())
+        ).all()
+
+    permalinks: dict[str, str] = {}
+    ig_ids = [ext for platform, ext, *_ in posts if platform == Platform.instagram]
+    if ig_ids:
+        try:
+            permalinks = _instagram_permalinks(ig_ids)
+        except Exception as exc:
+            log.error("instagram permalinks failed: %s", exc)
+
+    rows: dict[str, list[str]] = defaultdict(list)
+    for platform, ext, published_at, clip_id, campaign in posts:
+        when = _aware(published_at).astimezone(tz).strftime("%d/%m %H:%M")
+        if platform == Platform.youtube:
+            url = f"https://youtube.com/shorts/{ext}"
+        else:
+            url = permalinks.get(ext, f"(link belum tersedia, media {ext})")
+        rows[campaign or "-"].append(f"[ ] klip {clip_id} {platform.value} {when}: {url}")
+    for step, tag, created_at, clip_id, campaign in packs:
+        platform = PACK_STEPS[step]
+        when = _aware(created_at).astimezone(tz).strftime("%d/%m %H:%M")
+        name = f"{platform}-{campaign}-clip-{clip_id}-{tag}.mp4"
+        rows[campaign or "-"].append(
+            f"[ ] klip {clip_id} {platform} {when}: unggah manual {name}, lalu setor link postingan Anda"
+        )
+
+    stamp = now.astimezone(tz).strftime("%d/%m/%Y %H:%M")
+    if not rows:
+        return f"Link setor Whop ({stamp})\n\nBelum ada klip tayang {SUBMIT_DAYS} hari terakhir."
+    lines = [f"Link setor Whop ({stamp}), klip {SUBMIT_DAYS} hari terakhir"]
+    for code in sorted(rows):
+        spec = campaigns.get(code)
+        lines += ["", f"{code}: {spec.name if spec else code}"]
+        if spec and spec.whop_url:
+            lines.append(f"Setor di: {spec.whop_url}")
+        lines += rows[code]
+    return "\n".join(lines)
+
+
+def refresh_submit_list() -> bool:
+    if not settings.pack_drive_folder or settings.dry_run:
+        return False
+    from sebar.publish import gdrive
+
+    gdrive.put_text(SUBMIT_FILE, build_submit_list())
+    return True
+
+
+def _aware(value: dt.datetime) -> dt.datetime:
+    return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)

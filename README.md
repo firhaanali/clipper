@@ -42,6 +42,7 @@ MYCAMPAIGN:
   min_score: 50
   required_text: "#campaigntag @creator"
   rules: "Credit the creator. No added music."
+  whop_url: "https://whop.com/..."
 ```
 
 `youtube_channels` is checked every 15 minutes; only the latest `channel_recent` videos per channel are considered and anything shorter than three times `max_duration_s` is skipped. `drive_folder_id` is optional.
@@ -87,6 +88,8 @@ scripts/run.sh stop
 ```
 
 Packs land in `media/youtube_ready/` and `media/tiktok_ready/`, in the `PACK_DRIVE_FOLDER` Drive folder, and in Telegram when a bot is configured. The report file `Laporan Clipper.txt` in that folder is refreshed every day at 08:00.
+
+`Link Setor Whop.txt` in the same folder is refreshed every hour: per campaign, the YouTube and Instagram links of clips published in the last three days, ready to paste into the campaign's Whop page (`whop_url` in `config/campaigns.yaml`), plus the TikTok packs to upload by hand and submit.
 
 Record TikTok views and print the report from the terminal:
 
