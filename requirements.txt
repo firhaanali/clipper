@@ -2,6 +2,8 @@ fastapi==0.115.6
 uvicorn[standard]==0.34.0
 apscheduler==3.11.0
 celery==5.4.0
+kombu==5.4.2
+billiard==4.2.1
 redis==5.2.1
 moviepy==1.0.3
 edge-tts==7.2.8
