@@ -31,6 +31,7 @@ def test_anthropic_fake_client_and_cost(monkeypatch):
     monkeypatch.setattr(settings, "llm_input_usd_per_mtok", 2.0)
     monkeypatch.setattr(settings, "llm_output_usd_per_mtok", 5.0)
     monkeypatch.setattr(settings, "claude_model", "test-model")
+    monkeypatch.setattr(settings, "openrouter_fallback_model", "backup-model")
     monkeypatch.setattr(settings, "llm_max_tokens", 123)
     calls = []
     response = SimpleNamespace(
@@ -60,6 +61,7 @@ def test_openrouter_fake_client_and_cost(monkeypatch):
     monkeypatch.setattr(settings, "llm_output_usd_per_mtok", 5.0)
     monkeypatch.setattr(settings, "openrouter_api_key", "dummy")
     monkeypatch.setattr(settings, "openrouter_model", "test-model")
+    monkeypatch.setattr(settings, "openrouter_fallback_model", "backup-model")
     monkeypatch.setattr(settings, "llm_max_tokens", 123)
     calls = []
     payload = {
@@ -88,10 +90,15 @@ def test_openrouter_fake_client_and_cost(monkeypatch):
                         {"role": "system", "content": "system"},
                         {"role": "user", "content": "user"},
                     ],
+                    "models": ["test-model", "backup-model"],
                 },
             },
         )
     ]
+
+    monkeypatch.setattr(settings, "openrouter_fallback_model", "")
+    OpenRouterProvider(client).complete("system", "user")
+    assert "models" not in calls[-1][1]["json"]
 
 
 def test_openrouter_reports_its_own_cost_and_truncation(monkeypatch):

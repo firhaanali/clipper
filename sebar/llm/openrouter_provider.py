@@ -13,20 +13,23 @@ class OpenRouterProvider:
     def complete(self, system: str, user: str) -> LLMResponse:
         if self.client is None:
             self.client = httpx.Client(timeout=settings.llm_timeout_s)
+        body = {
+            "model": settings.openrouter_model,
+            "max_tokens": settings.llm_max_tokens,
+            "response_format": {"type": "json_object"},
+            "reasoning": {"effort": settings.openrouter_reasoning_effort},
+            "usage": {"include": True},
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
+        if settings.openrouter_fallback_model:
+            body["models"] = [settings.openrouter_model, settings.openrouter_fallback_model]
         response = self.client.post(
             URL,
             headers={"Authorization": f"Bearer {settings.openrouter_api_key}"},
-            json={
-                "model": settings.openrouter_model,
-                "max_tokens": settings.llm_max_tokens,
-                "response_format": {"type": "json_object"},
-                "reasoning": {"effort": settings.openrouter_reasoning_effort},
-                "usage": {"include": True},
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
-            },
+            json=body,
         )
         response.raise_for_status()
         data = response.json()

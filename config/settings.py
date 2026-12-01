@@ -15,7 +15,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     claude_model: str = "claude-haiku-5-5"
     openrouter_api_key: str = ""
-    openrouter_model: str = "deepseek/deepseek-v4.1-flash-1017"
+    openrouter_model: str = "openai/gpt-6-luna-pro"
+    openrouter_fallback_model: str = "deepseek/deepseek-v4.1-flash-1017"
     openrouter_reasoning_effort: str = "low"
     llm_provider: str = "anthropic"
     llm_max_tokens: int = 16000
