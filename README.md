@@ -90,6 +90,7 @@ Set `INSTAGRAM_API_UPLOAD=true`. Clips created after that get an Instagram versi
 scripts/run.sh start     # worker, beat, and Telegram polling when a bot token is set
 scripts/run.sh status
 scripts/run.sh stop
+scripts/run.sh watch-install   # macOS: restart anything that stopped every 5 minutes, with a notification
 ```
 
 Packs land in `media/youtube_ready/` and `media/tiktok_ready/`, in the `PACK_DRIVE_FOLDER` Drive folder, and in Telegram when a bot is configured. The report file `Laporan Clipper.txt` in that folder is refreshed every day at 08:00.

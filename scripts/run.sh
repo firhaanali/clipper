@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 mkdir -p logs .run
 PY=.venv/bin/python
 CELERY=.venv/bin/celery
+LABEL=com.clipper.watchdog
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 procs() {
   echo "worker|$CELERY -A sebar.celery_app worker -Q heavy,light,celery --loglevel=info --concurrency=2"
@@ -40,5 +42,41 @@ case "${1:-}" in
       alive "$name" && echo "$name: up" || echo "$name: down"
     done
     ;;
-  *) echo "usage: scripts/run.sh start|stop|status"; exit 1 ;;
+  watch)
+    down=$("$0" status | grep ': down' | cut -d: -f1 | paste -sd, - || true)
+    if [ -n "$down" ]; then
+      "$0" start >/dev/null
+      msg="$down mati, sudah dinyalakan ulang"
+      echo "$(date '+%F %T') $msg" >> logs/watchdog.log
+      osascript -e "display notification \"$msg\" with title \"Clipper\"" >/dev/null 2>&1 || true
+    fi
+    ;;
+  watch-install)
+    # AbandonProcessGroup keeps restarted workers alive after the check exits; launchd's PATH lacks Homebrew (ffmpeg, redis).
+    cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$PWD/scripts/run.sh</string><string>watch</string></array>
+  <key>StartInterval</key><integer>300</integer>
+  <key>RunAtLoad</key><true/>
+  <key>AbandonProcessGroup</key><true/>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$PATH</string></dict>
+  <key>StandardErrorPath</key><string>$PWD/logs/watchdog.err</string>
+</dict>
+</plist>
+EOF
+    launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$PLIST"
+    echo "watchdog: installed, checks every 5 minutes"
+    ;;
+  watch-remove)
+    launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+    rm -f "$PLIST"
+    echo "watchdog: removed"
+    ;;
+  *) echo "usage: scripts/run.sh start|stop|status|watch|watch-install|watch-remove"; exit 1 ;;
 esac
