@@ -5,7 +5,7 @@ __pycache__/
 .venv/
 venv/
 env/
-logs/*.log
+logs/
 *.mp4
 *.mp3
 credentials/*.json
