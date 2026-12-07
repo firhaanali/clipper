@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import hmac
 import re
+import time
 from html import escape
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -43,6 +44,17 @@ YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 INSTAGRAM_PATH = re.compile(r"^/(reel|reels|p)/[A-Za-z0-9_-]+/?$")
 
 router = APIRouter(prefix="/upload")
+
+
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_S = 900
+_login_failures: dict[str, list[float]] = {}
+
+
+def _login_blocked(client: str, now: float) -> bool:
+    recent = [t for t in _login_failures.get(client, []) if now - t < LOGIN_WINDOW_S]
+    _login_failures[client] = recent
+    return len(recent) >= LOGIN_MAX_FAILURES
 
 
 def _session_value() -> str:
@@ -627,7 +639,7 @@ def login_page() -> HTMLResponse:
 async function login(ev){
   ev.preventDefault();
   const res = await fetch('/upload/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: ev.target.token.value})});
-  if (res.ok) location.href = '/upload'; else alert('Token salah.');
+  if (res.ok) location.href = '/upload'; else { let d = 'Token salah.'; try { d = (await res.json()).detail || d; } catch (e) {} alert(d); }
   return false;
 }
 </script>""",
@@ -635,11 +647,16 @@ async function login(ev){
 
 
 @router.post("/login")
-def login(body: LoginBody) -> Response:
+def login(request: Request, body: LoginBody) -> Response:
+    client = request.client.host if request.client else "-"
+    now = time.monotonic()
+    if _login_blocked(client, now):
+        raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi 15 menit lagi.")
     expected = settings.status_token
     if not expected or not hmac.compare_digest(
         body.token.strip().encode(), expected.encode()
     ):
+        _login_failures.setdefault(client, []).append(now)
         raise HTTPException(status_code=403, detail="Token salah.")
     response = Response(status_code=204)
     response.set_cookie(

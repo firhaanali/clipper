@@ -129,7 +129,8 @@ def login(client):
     assert client.post("/upload/login", json={"token": TOKEN}).status_code == 204
 
 
-def test_requires_login(client):
+def test_requires_login(client, monkeypatch):
+    monkeypatch.setattr(upload_page, "_login_failures", {})
     res = client.get("/upload", follow_redirects=False)
     assert res.status_code == 303 and res.headers["location"] == "/upload/login"
     assert client.post("/upload/login", json={"token": "wrong"}).status_code == 403
@@ -323,3 +324,10 @@ def test_automatic_posts_are_left_alone(client):
         ).status_code
         == 400
     )
+
+
+def test_login_is_throttled(client, monkeypatch):
+    monkeypatch.setattr(upload_page, "_login_failures", {})
+    for _ in range(upload_page.LOGIN_MAX_FAILURES):
+        assert client.post("/upload/login", json={"token": "wrong"}).status_code == 403
+    assert client.post("/upload/login", json={"token": TOKEN}).status_code == 429
