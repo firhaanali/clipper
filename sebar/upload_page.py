@@ -678,6 +678,7 @@ def login(request: Request, body: LoginBody) -> Response:
         _session_value(),
         max_age=30 * 86400,
         httponly=True,
+        secure=True,
         samesite="strict",
         path="/upload",
     )

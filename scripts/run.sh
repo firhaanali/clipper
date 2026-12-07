@@ -12,8 +12,11 @@ PORT=8000
 procs() {
   echo "worker|$CELERY -A sebar.celery_app worker -Q heavy,light,celery --loglevel=info --concurrency=2"
   echo "beat|$CELERY -A sebar.celery_app beat --loglevel=info --schedule .run/celerybeat-schedule"
+  if command -v caffeinate >/dev/null; then
+    echo "awake|caffeinate -is"
+  fi
   if grep -q '^STATUS_TOKEN=.' .env 2>/dev/null; then
-    echo "web|$PY -m uvicorn app:app --host 0.0.0.0 --port $PORT"
+    echo "web|$PY -m uvicorn app:app --host 127.0.0.1 --port $PORT"
   fi
   if grep -q '^TELEGRAM_BOT_TOKEN=.' .env 2>/dev/null; then
     echo "poll|$PY -m scripts.telegram_poll"
@@ -34,7 +37,8 @@ case "${1:-}" in
       echo "$name: started"
     done
     if alive web; then
-      echo "upload page: http://$(ipconfig getifaddr en0 2>/dev/null || echo localhost):$PORT/upload"
+      url=$(tailscale serve status 2>/dev/null | grep -o 'https://[^ ]*' | head -1 || true)
+      echo "upload page: ${url:-http://localhost:$PORT}/upload"
     fi
     ;;
   stop)

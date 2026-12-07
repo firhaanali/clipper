@@ -122,7 +122,7 @@ def client(monkeypatch, tmp_path):
                 status=VideoStatus.closed,
             )
         )
-    return TestClient(app)
+    return TestClient(app, base_url="https://testserver")
 
 
 def login(client):
