@@ -7,10 +7,14 @@ PY=.venv/bin/python
 CELERY=.venv/bin/celery
 LABEL=com.clipper.watchdog
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+PORT=8000
 
 procs() {
   echo "worker|$CELERY -A sebar.celery_app worker -Q heavy,light,celery --loglevel=info --concurrency=2"
   echo "beat|$CELERY -A sebar.celery_app beat --loglevel=info --schedule .run/celerybeat-schedule"
+  if grep -q '^STATUS_TOKEN=.' .env 2>/dev/null; then
+    echo "web|$PY -m uvicorn app:app --host 0.0.0.0 --port $PORT"
+  fi
   if grep -q '^TELEGRAM_BOT_TOKEN=.' .env 2>/dev/null; then
     echo "poll|$PY -m scripts.telegram_poll"
   fi
@@ -29,6 +33,9 @@ case "${1:-}" in
       echo $! > ".run/$name.pid"
       echo "$name: started"
     done
+    if alive web; then
+      echo "upload page: http://$(ipconfig getifaddr en0 2>/dev/null || echo localhost):$PORT/upload"
+    fi
     ;;
   stop)
     procs | while IFS='|' read -r name _; do

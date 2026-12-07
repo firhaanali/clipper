@@ -4,7 +4,7 @@ import datetime as dt
 from collections import defaultdict
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from config.logging_config import get_logger
 from config.settings import settings
@@ -15,7 +15,7 @@ from sebar.specs import load_campaigns
 
 log = get_logger(__name__)
 
-VIEW_PLATFORMS = {Platform.youtube.value, Platform.tiktok.value}
+VIEW_PLATFORMS = {Platform.youtube.value, Platform.tiktok.value, Platform.instagram.value}
 REPORT_DAYS = 7
 REPORT_FILE = "Laporan Clipper.txt"
 SUBMIT_FILE = "Link Setor Whop.txt"
@@ -26,7 +26,7 @@ STATS_BATCH = 50
 
 def record_views(video_id: int, platform: str, views: int) -> str:
     if platform not in VIEW_PLATFORMS:
-        return "Platform harus youtube atau tiktok."
+        return "Platform harus youtube, tiktok, atau instagram."
     if views < 0:
         return "Jumlah view tidak boleh negatif."
     with get_session() as session:
@@ -222,13 +222,13 @@ def build_submit_list(now: dt.datetime | None = None) -> str:
     campaigns = load_campaigns()
     with get_session() as session:
         posts = session.execute(
-            select(Post.platform, Post.external_id, Post.published_at, Video.id, Video.campaign)
+            select(Post.platform, Post.external_id, Post.url, Post.published_at, Video.id, Video.campaign)
             .join(Video, Video.id == Post.video_id)
             .where(
                 Post.status == PostStatus.published,
                 Post.published_at >= since,
-                Post.external_id.is_not(None),
-                Post.external_id != "DRYRUN",
+                Post.submitted_at.is_(None),
+                or_(Post.url.is_not(None), and_(Post.external_id.is_not(None), Post.external_id != "DRYRUN")),
             )
             .order_by(Post.published_at.desc())
         ).all()
@@ -243,9 +243,10 @@ def build_submit_list(now: dt.datetime | None = None) -> str:
             )
             .order_by(JobEvent.created_at.desc())
         ).all()
+        posted = {(clip_id, platform.value) for clip_id, platform in session.execute(select(Post.video_id, Post.platform))}
 
     permalinks: dict[str, str] = {}
-    ig_ids = [ext for platform, ext, *_ in posts if platform == Platform.instagram]
+    ig_ids = [ext for platform, ext, url, *_ in posts if platform == Platform.instagram and not url]
     if ig_ids:
         try:
             permalinks = _instagram_permalinks(ig_ids)
@@ -253,15 +254,19 @@ def build_submit_list(now: dt.datetime | None = None) -> str:
             log.error("instagram permalinks failed: %s", exc)
 
     rows: dict[str, list[str]] = defaultdict(list)
-    for platform, ext, published_at, clip_id, campaign in posts:
+    for platform, ext, link, published_at, clip_id, campaign in posts:
         when = _aware(published_at).astimezone(tz).strftime("%d/%m %H:%M")
-        if platform == Platform.youtube:
+        if link:
+            url = link
+        elif platform == Platform.youtube:
             url = f"https://youtube.com/shorts/{ext}"
         else:
             url = permalinks.get(ext, f"(link belum tersedia, media {ext})")
         rows[campaign or "-"].append(f"[ ] klip {clip_id} {platform.value} {when}: {url}")
     for step, tag, created_at, clip_id, campaign in packs:
         platform = PACK_STEPS[step]
+        if (clip_id, platform) in posted:
+            continue
         when = _aware(created_at).astimezone(tz).strftime("%d/%m %H:%M")
         name = f"{platform}-{campaign}-clip-{clip_id}-{tag}.mp4"
         rows[campaign or "-"].append(

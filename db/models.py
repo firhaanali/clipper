@@ -183,6 +183,8 @@ class Post(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text)
     ai_label: Mapped[bool] = mapped_column(Boolean, default=False)
+    url: Mapped[str | None] = mapped_column(String(500))
+    submitted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ClipView(Base):

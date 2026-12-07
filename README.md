@@ -93,6 +93,8 @@ scripts/run.sh stop
 scripts/run.sh watch-install   # macOS: restart anything that stopped every 5 minutes, with a notification
 ```
 
+With `STATUS_TOKEN` set, `start` also runs the web server and prints the upload page address (`http://<laptop-ip>:8000/upload`). Open it on a phone on the same Wi-Fi and sign in once with the token. Per platform it lists the clips not yet posted, best first, with the video, a download button and the caption to copy. After posting by hand, paste the post link: it goes to the Setor tab, where each link is ticked once it is submitted on the campaign page, and to the submit list. View counts can be entered on the same page. Run `alembic upgrade head` once after updating.
+
 Packs land in `media/youtube_ready/` and `media/tiktok_ready/`, in the `PACK_DRIVE_FOLDER` Drive folder, and in Telegram when a bot is configured. The report file `Laporan Clipper.txt` in that folder is refreshed every day at 08:00.
 
 `Link Setor Whop.txt` in the same folder is refreshed every hour: per campaign, the YouTube and Instagram links of clips published in the last three days, ready to paste into the campaign's Whop page (`whop_url` in `config/campaigns.yaml`), plus the TikTok packs to upload by hand and submit.

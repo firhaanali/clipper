@@ -4,7 +4,7 @@ import sys
 
 from sebar.report import build_report, record_views
 
-USAGE = "usage: python -m scripts.views [<clip_id> <tiktok|youtube> <views>]"
+USAGE = "usage: python -m scripts.views [<clip_id> <tiktok|youtube|instagram> <views>]"
 
 
 def main(argv: list[str]) -> int:

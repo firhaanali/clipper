@@ -174,7 +174,7 @@ def handle_update(update: dict) -> None:
         if len(parts) == 4 and parts[1].isdigit() and parts[3].replace(".", "").isdigit():
             send_message(chat_id, record_views(int(parts[1]), parts[2].lower(), int(parts[3].replace(".", ""))))
         else:
-            send_message(chat_id, "Format: /views <id_klip> <tiktok|youtube> <angka>")
+            send_message(chat_id, "Format: /views <id_klip> <tiktok|youtube|instagram> <angka>")
     elif chat_id in approvers and text == "/report":
         from sebar.report import build_report
 

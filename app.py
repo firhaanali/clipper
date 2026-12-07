@@ -9,9 +9,11 @@ from config.settings import settings
 from db.models import PostStatus
 from sebar.approval.telegram import router as telegram_router
 from sebar.status import get_posts, get_summary, get_video_detail, get_videos
+from sebar.upload_page import router as upload_router
 
 app = FastAPI(title="Sebar")
 app.include_router(telegram_router)
+app.include_router(upload_router)
 
 
 def verify_status_token(authorization: str = Header(default="")) -> None:

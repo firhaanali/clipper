@@ -83,7 +83,8 @@ def test_record_views_upserts_and_validates(env):
     assert "Tercatat" in report.record_views(2, "youtube", 500)
     with get_session() as s:
         assert s.get(ClipView, (2, Platform.tiktok)).views == 15000
-    assert "Platform" in report.record_views(2, "instagram", 1)
+    assert "Tercatat" in report.record_views(2, "instagram", 1)
+    assert "Platform" in report.record_views(2, "shopee", 1)
     assert "tidak ditemukan" in report.record_views(1, "tiktok", 1)
     assert "belum disetujui" in report.record_views(5, "tiktok", 1)
     assert "negatif" in report.record_views(2, "tiktok", -1)
