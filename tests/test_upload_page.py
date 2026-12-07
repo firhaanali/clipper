@@ -331,3 +331,7 @@ def test_login_is_throttled(client, monkeypatch):
     for _ in range(upload_page.LOGIN_MAX_FAILURES):
         assert client.post("/upload/login", json={"token": "wrong"}).status_code == 403
     assert client.post("/upload/login", json={"token": TOKEN}).status_code == 429
+
+    monkeypatch.setattr(upload_page, "_login_failures", {"old": [-10_000.0]})
+    login(client)
+    assert upload_page._login_failures == {}

@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import hmac
 import re
+import threading
 import time
 from html import escape
 from pathlib import Path
@@ -49,12 +50,27 @@ router = APIRouter(prefix="/upload")
 LOGIN_MAX_FAILURES = 5
 LOGIN_WINDOW_S = 900
 _login_failures: dict[str, list[float]] = {}
+_login_lock = threading.Lock()
 
 
-def _login_blocked(client: str, now: float) -> bool:
-    recent = [t for t in _login_failures.get(client, []) if now - t < LOGIN_WINDOW_S]
-    _login_failures[client] = recent
-    return len(recent) >= LOGIN_MAX_FAILURES
+def _reserve_login_attempt(client: str, now: float) -> bool:
+    with _login_lock:
+        for key in [k for k, times in _login_failures.items() if all(now - t >= LOGIN_WINDOW_S for t in times)]:
+            del _login_failures[key]
+        attempts = _login_failures.setdefault(client, [])
+        if len(attempts) >= LOGIN_MAX_FAILURES:
+            return False
+        attempts.append(now)
+        return True
+
+
+def _release_login_attempt(client: str, now: float) -> None:
+    with _login_lock:
+        attempts = _login_failures.get(client, [])
+        if now in attempts:
+            attempts.remove(now)
+        if not attempts:
+            _login_failures.pop(client, None)
 
 
 def _session_value() -> str:
@@ -650,14 +666,12 @@ async function login(ev){
 def login(request: Request, body: LoginBody) -> Response:
     client = request.client.host if request.client else "-"
     now = time.monotonic()
-    if _login_blocked(client, now):
+    if not _reserve_login_attempt(client, now):
         raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi 15 menit lagi.")
     expected = settings.status_token
-    if not expected or not hmac.compare_digest(
-        body.token.strip().encode(), expected.encode()
-    ):
-        _login_failures.setdefault(client, []).append(now)
+    if not expected or not hmac.compare_digest(body.token.strip().encode(), expected.encode()):
         raise HTTPException(status_code=403, detail="Token salah.")
+    _release_login_attempt(client, now)
     response = Response(status_code=204)
     response.set_cookie(
         COOKIE,
